@@ -88,10 +88,32 @@ public final class SceneWire {
         public Integer despawn;
         public Double scale;
         public boolean smooth;
+        public boolean facePath;
         public List<Key> path;
+        public Equipment equipment;
+        public String stance;
+        public String base;
+        public boolean strideMatch;
+        public boolean baby;
+        public String variant;
+        public boolean onFire;
+        public boolean invisible;
+        public boolean silent;
+        public String nameVisible;
+        public String viewerFallback;
+        public boolean viewerItems;
         public String gait;
         public List<Look> look;
         public List<Clip> clips;
+    }
+
+    public static final class Equipment {
+        public String head;
+        public String chest;
+        public String legs;
+        public String feet;
+        public String mainHand;
+        public String offHand;
     }
 
     public static final class Skin {
@@ -163,6 +185,7 @@ public final class SceneWire {
         public String mode;
         public double[] offset;
         public Double height;
+        public Integer lag;
     }
 
     public static final class Zoom {
@@ -180,6 +203,7 @@ public final class SceneWire {
     public static final class Shot {
         public int t;
         public String camera;
+        public Integer blend;
     }
 
     public static final class ScreenItem {

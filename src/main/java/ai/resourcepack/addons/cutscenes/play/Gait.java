@@ -17,6 +17,18 @@ public final class Gait {
     /** Below this it runs; at or above it sprints. */
     public static final double SPRINT = 5.0;
 
+    /** The path speed each cycle is drawn for, blocks a second: with strideMatch a cycle plays at speed / this. */
+    public static final double NOMINAL_WALK = 1.4;
+    public static final double NOMINAL_RUN = 4.0;
+    public static final double NOMINAL_SPRINT = 5.6;
+    /** The bounds a stride-matched cycle's speed is clamped to. */
+    public static final double STRIDE_MIN = 0.5;
+    public static final double STRIDE_MAX = 2;
+
+    public static final String SIT_EMOTE = "cutscenes_sit";
+    public static final String SNEAK_EMOTE = "cutscenes_sneak";
+    public static final String SLEEP_EMOTE = "cutscenes_sleep";
+
     public static final String IDLE_EMOTE = "cutscenes_idle";
     public static final String WALK_EMOTE = "cutscenes_walk";
     public static final String RUN_EMOTE = "cutscenes_run";
@@ -37,5 +49,29 @@ public final class Gait {
         if (speed < RUN) return WALK_EMOTE;
         if (speed < SPRINT) return RUN_EMOTE;
         return SPRINT_EMOTE;
+    }
+
+    /**
+     * How fast to play a gait cycle at this speed, for an actor with
+     * strideMatch: the speed over the cycle's nominal, clamped. 1 for idle.
+     */
+    public static double strideRate(double speed) {
+        double nominal;
+        if (speed < WALK) return 1;
+        else if (speed < RUN) nominal = NOMINAL_WALK;
+        else if (speed < SPRINT) nominal = NOMINAL_RUN;
+        else nominal = NOMINAL_SPRINT;
+        return Math.max(STRIDE_MIN, Math.min(STRIDE_MAX, speed / nominal));
+    }
+
+    /** The emote a figure rests in for a stance, or null for standing (the gait's idle). */
+    public static String stanceEmote(String stance) {
+        if (stance == null) return null;
+        return switch (stance) {
+            case "sit" -> SIT_EMOTE;
+            case "sneak" -> SNEAK_EMOTE;
+            case "sleep" -> SLEEP_EMOTE;
+            default -> null;
+        };
     }
 }

@@ -162,7 +162,7 @@ public final class Run implements CutsceneRun, Cast.Context {
             cameras.put("", Stage.display(plugin, centre(), viewers));
         }
         live = Sampler.liveCamera(scene, 0);
-        livePose = live == null ? null : Sampler.cameraPose(scene, live, 0);
+        livePose = Sampler.livePose(scene, 0);
         Location startAt = livePose == null ? centre() : at(livePose);
 
         for (Player p : viewers) {
@@ -279,21 +279,30 @@ public final class Run implements CutsceneRun, Cast.Context {
         }
     }
 
+    /**
+     * Every camera's display to where its camera is at {@code t}, except the live
+     * one during a blended shot: that one is put where {@link Sampler#livePose}
+     * says, which starts at the old camera and glides to its own pose, so the
+     * viewer, already on it, sees a move rather than a cut. It is snapped there
+     * on the cut itself, from its own far-off spot.
+     */
     private void moveCameras(int t, boolean snap) {
+        Camera now = Sampler.liveCamera(scene, t);
+        boolean changed = now != live;
+        live = now;
+        livePose = Sampler.livePose(scene, t);
         if (scene.cameras != null) {
             for (Camera c : scene.cameras) {
                 ItemDisplay d = c == null ? null : cameras.get(c.id);
                 if (d == null || !d.isValid()) continue;
-                Sampler.Pose pose = Sampler.cameraPose(scene, c, t);
+                Sampler.Pose pose = c == now && livePose != null ? livePose : Sampler.cameraPose(scene, c, t);
                 if (pose == null) continue;
-                if (snap) Stage.glide(d, 0);
+                boolean jump = snap || (c == now && changed);
+                if (jump) Stage.glide(d, 0);
                 Stage.move(d, at(pose));
-                if (snap) Stage.glide(d, 2);
+                if (jump) Stage.glide(d, 2);
             }
         }
-        Camera now = Sampler.liveCamera(scene, t);
-        live = now;
-        livePose = now == null ? null : Sampler.cameraPose(scene, now, t);
     }
 
     private ItemDisplay liveDisplay() {

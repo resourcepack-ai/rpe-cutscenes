@@ -55,6 +55,8 @@ public final class Sampler {
                 return 1 - (1 - x) * (1 - x);
             case "step":
                 return 0;
+            case "smoother":
+                return x * x * x * (x * (x * 6 - 15) + 10);
             case "smooth":
             default:
                 return x * x * (3 - 2 * x);
@@ -191,9 +193,25 @@ public final class Sampler {
         return t >= from && (actor.despawn == null || t < actor.despawn);
     }
 
-    /** An actor's pose at {@code t} (its first key before the path starts, its last after). */
+    /** Below this a facePath actor keeps its keys' yaw: it is standing, not travelling. */
+    public static final double FACE_PATH_MIN_SPEED = 0.2;
+
+    /**
+     * An actor's pose at {@code t} (its first key before the path starts, its
+     * last after). With {@code facePath}, while it travels faster than
+     * FACE_PATH_MIN_SPEED its yaw is the way it moves, over the same two-tick
+     * window {@code pathSpeed} measures.
+     */
     public static Pose actorPose(Actor actor, double t) {
-        return samplePath(actor.path, t, actor.smooth);
+        Pose pose = samplePath(actor.path, t, actor.smooth);
+        if (pose == null || !actor.facePath) return pose;
+        Pose before = samplePath(actor.path, t - 1, actor.smooth);
+        Pose after = samplePath(actor.path, t + 1, actor.smooth);
+        if (before == null || after == null) return pose;
+        double dx = after.pos()[0] - before.pos()[0];
+        double dz = after.pos()[2] - before.pos()[2];
+        if (Math.hypot(dx, dz) * 10 < FACE_PATH_MIN_SPEED) return pose;
+        return new Pose(pose.pos(), lookAngles(dx, 0, dz).yaw(), pose.pitch());
     }
 
     /** The latest entry at or before {@code t} in a list keyed by tick. */
@@ -251,6 +269,29 @@ public final class Sampler {
         return new Point(new double[]{pose.pos()[0], pose.pos()[1] + height, pose.pos()[2]}, pose.yaw());
     }
 
+    /** How many samples a lagging target averages over. */
+    public static final int LAG_SAMPLES = 9;
+
+    /**
+     * The same point, trailing by {@code lag} ticks: the average of LAG_SAMPLES
+     * points evenly over [t - lag, t]. Its yaw is the newest sample's.
+     */
+    private static Point laggedPoint(Scene scene, String id, double t, double height, double lag) {
+        Point now = actorPoint(scene, id, t, height);
+        if (now == null || !(lag > 0)) return now;
+        double[] sum = new double[3];
+        int n = 0;
+        for (int k = 0; k < LAG_SAMPLES; k++) {
+            Point p = actorPoint(scene, id, t - (lag * k) / (LAG_SAMPLES - 1), height);
+            if (p == null) continue;
+            sum[0] += p.pos()[0];
+            sum[1] += p.pos()[1];
+            sum[2] += p.pos()[2];
+            n++;
+        }
+        return new Point(new double[]{sum[0] / n, sum[1] / n, sum[2] / n}, now.yaw());
+    }
+
     /**
      * Where a camera is and which way it looks at {@code t}, with its target,
      * zoom and shake applied. A {@code follow} target puts the camera at
@@ -262,7 +303,7 @@ public final class Sampler {
         CameraTarget target = latest(camera.target, t, c -> c.t);
         if (target != null && target.actor != null) {
             double height = target.height != null ? target.height : Gait.DEFAULT_LOOK_HEIGHT;
-            Point point = actorPoint(scene, target.actor, t, height);
+            Point point = laggedPoint(scene, target.actor, t, height, target.lag != null ? target.lag : 0);
             if (point != null) {
                 if ("follow".equals(target.mode)) {
                     double[] o = target.offset != null && target.offset.length >= 3 ? target.offset : new double[]{0, 0.5, -4};
@@ -294,6 +335,30 @@ public final class Sampler {
         }
         Angles shake = shakeAt(camera.shake, t);
         return new Pose(pose.pos(), pose.yaw() + shake.yaw(), Math.max(-90, Math.min(90, pose.pitch() + shake.pitch())));
+    }
+
+    /**
+     * What the viewer sees at {@code t}: the live camera's pose, or while a
+     * shot's {@code blend} runs, a glide from the camera before it (where that
+     * camera is now) to the new one, eased {@code smooth}, yaw the short way.
+     */
+    public static Pose livePose(Scene scene, double t) {
+        List<Shot> shots = ordered(scene.shots, s -> s.t);
+        int at = -1;
+        for (int i = 0; i < shots.size(); i++) if (shots.get(i).t <= t) at = i;
+        Camera cam = liveCamera(scene, t);
+        Pose to = cam != null ? cameraPose(scene, cam, t) : null;
+        Shot shot = at >= 0 ? shots.get(at) : null;
+        int blend = shot != null && shot.blend != null ? shot.blend : 0;
+        if (to == null || shot == null || at == 0 || !(blend > 0) || t >= shot.t + blend) return to;
+        Camera prevCam = camera(scene, shots.get(at - 1).camera);
+        Pose from = prevCam != null ? cameraPose(scene, prevCam, t) : null;
+        if (from == null) return to;
+        double u = ease("smooth", (t - shot.t) / blend);
+        return new Pose(
+                new double[]{lerp(from.pos()[0], to.pos()[0], u), lerp(from.pos()[1], to.pos()[1], u), lerp(from.pos()[2], to.pos()[2], u)},
+                from.yaw() + wrapDegrees(to.yaw() - from.yaw()) * u,
+                lerp(from.pitch(), to.pitch(), u));
     }
 
     /** The camera that is live at {@code t}: the last shot's, else the first camera. */
