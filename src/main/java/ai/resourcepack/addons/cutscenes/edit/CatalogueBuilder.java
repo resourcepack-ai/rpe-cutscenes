@@ -77,6 +77,13 @@ public final class CatalogueBuilder {
             if (frames != null) {
                 e.animators = frames.animators();
                 e.root = frames.root();
+            } else {
+                // A Studio push's emote (or anything the files above miss):
+                // the engine's own keyframes, since 0.2.92.
+                engine.emotes().keyframes(id).ifPresent(k -> {
+                    e.animators = wireBones(k.bones());
+                    e.root = k.root() == null ? null : wireChannels(k.root());
+                });
             }
             c.emotes.add(e);
         }
@@ -244,7 +251,38 @@ public final class CatalogueBuilder {
             a.name = name;
             OptionalDouble length = engine.models().animationLength(rig, name);
             a.length = length.orElse(0);
+            a.loop = engine.models().animationLoops(rig, name);
             out.add(a);
+        }
+        return out;
+    }
+
+    private static Map<String, Map<String, List<SceneWire.Keyframe>>> wireBones(
+            Map<String, Map<String, List<ai.resourcepack.engine.api.Keyframe>>> bones) {
+        Map<String, Map<String, List<SceneWire.Keyframe>>> out = new LinkedHashMap<>();
+        if (bones == null) return out;
+        for (Map.Entry<String, Map<String, List<ai.resourcepack.engine.api.Keyframe>>> b : bones.entrySet()) {
+            if (b.getValue() != null) out.put(b.getKey(), wireChannels(b.getValue()));
+        }
+        return out;
+    }
+
+    private static Map<String, List<SceneWire.Keyframe>> wireChannels(
+            Map<String, List<ai.resourcepack.engine.api.Keyframe>> channels) {
+        Map<String, List<SceneWire.Keyframe>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, List<ai.resourcepack.engine.api.Keyframe>> ch : channels.entrySet()) {
+            List<SceneWire.Keyframe> frames = new ArrayList<>();
+            if (ch.getValue() != null) {
+                for (ai.resourcepack.engine.api.Keyframe k : ch.getValue()) {
+                    if (k == null || k.value == null || k.value.length < 3) continue;
+                    SceneWire.Keyframe w = new SceneWire.Keyframe();
+                    w.time = k.time;
+                    w.value = new float[] {k.value[0], k.value[1], k.value[2]};
+                    w.interpolation = k.interpolation;
+                    frames.add(w);
+                }
+            }
+            out.put(ch.getKey(), frames);
         }
         return out;
     }

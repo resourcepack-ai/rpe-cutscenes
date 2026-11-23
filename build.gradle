@@ -56,7 +56,7 @@ repositories {
 // that is actually on the CDN (`sha256sum RPEngine-0.2.92.jar`) and replace it,
 // or a clean checkout without an engine beside it refuses to build.
 def ENGINE_VERSION = '0.2.92'
-def ENGINE_SHA256 = '7e520062d107e0e87cdc0a47a2cb608a1fd14c8f9a55030e5e3b42f607b155ba'
+def ENGINE_SHA256 = '7ebfd7aa9d0534b0d532ae112e405a86e1c583a235c0fd251ec2b6fadd64b717'
 def ENGINE_URL = "https://cdn.resourcepack.ai/RPEngine-${ENGINE_VERSION}.jar"
 
 def engineEnv = System.getenv('ENGINE_JAR')

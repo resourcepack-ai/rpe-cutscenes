@@ -248,7 +248,14 @@ final class Cast {
                 name = n;
                 firstName = false;
             }
+            boolean glow = ActorClock.latestOf(actor, "glow", null, t) != null;
+            if (fresh || puppetGlow == null || puppetGlow != glow) {
+                puppet.glow(glow);
+                puppetGlow = glow;
+            }
         }
+
+        private Boolean puppetGlow;
 
         private void play(ActorClock.Showing now) {
             if (now == null) {
@@ -282,7 +289,8 @@ final class Cast {
 
         @Override
         Entity entity() {
-            return null;
+            // The body: VFX and sounds follow it (RP Engine 0.2.92's Puppet.anchor).
+            return spawned() ? puppet.anchor().orElse(null) : null;
         }
 
         @Override
@@ -423,7 +431,13 @@ final class Cast {
                 if (fresh || a != animation) {
                     String name = animationName(a);
                     if (name == null) engine.models().stopAnimating(host);
-                    else engine.models().animate(host, name);
+                    else {
+                        engine.models().animate(host, name);
+                        // After a jump, land inside the clip rather than at its start.
+                        if (fresh && a != null && t > a.t) {
+                            engine.models().seek(host, (t - a.t) / 20.0 * (a.speed == null ? 1 : a.speed));
+                        }
+                    }
                     animation = a;
                 }
             }
