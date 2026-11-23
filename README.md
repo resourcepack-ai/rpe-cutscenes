@@ -124,7 +124,6 @@ scene also carries on when the dialog closes from the server's side, or after
 - **The editor's lighting is approximate**: it shades the blocks it draws, it
   does not light them the way the game does.
 - **Bedrock players (Geyser) are untested.**
-- A player figure cannot glow (puppets have no outline); models and items can.
 - A new NPC skin is baked into RP Engine's rigs pack, which sends every player
   the pack again. That waits until no scene is playing.
 - Not for Folia yet.
