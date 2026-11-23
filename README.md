@@ -52,6 +52,13 @@ with your art. The link opens the editor once and lasts three hours.
 When the editor adds a console command to a scene, the chat and the console
 say so: whoever holds the link can change what the scene runs.
 
+The editor's **AI** button writes or changes the scene from a description. It
+runs on the editing person's ResourcePack AI account (they sign in to Studio in
+the same browser) and uses that account's credits; nothing about it runs on
+the server, and the server needs no key of its own. The editor can also fly a
+camera by hand and record the flight, and write orbits, dollies, cranes, pans
+and reveals with one click.
+
 ## Playing a scene
 
 ```
@@ -119,8 +126,10 @@ scene also carries on when the dialog closes from the server's side, or after
   camera moves along the way it looks.
 - **There is no camera roll**: a spectator's view has yaw and pitch only.
 - **A vanilla mob cannot be posed bone by bone**: it walks because it moves,
-  swings and flinches when told, and that is all. Use a custom mob or a model
-  for anything more.
+  swings and flinches when told, sits or sleeps if its kind can, and that is
+  all. Use a custom mob or a model for anything more.
+- **An NPC shows what it holds, but not armour, and cannot be invisible**:
+  those settings apply to vanilla mobs.
 - **The editor's lighting is approximate**: it shades the blocks it draws, it
   does not light them the way the game does.
 - **Bedrock players (Geyser) are untested.**
