@@ -1,0 +1,28 @@
+# The glyphs RPECutscenes draws the screen with. Plain black, sized so the
+# game's own text layout puts them where they belong on any screen.
+
+# A fade to black: sent as a TITLE, which the game draws four times larger
+# than chat, centred, and fades in and out by itself. 256 high and 1024 wide
+# (the picture is 4:1), times four, covers any screen up to 1024 GUI pixels
+# tall. The ascent centres it on the title's own baseline.
+black:
+  file: cutscenes_black
+  height: 256
+  ascent: 125
+
+# The top letterbox bar: the TITLE of a boss bar, whose text the game puts at
+# the very top of the screen. It hangs from 14 GUI pixels above the screen
+# edge to 34 below it, and is 3072 wide.
+bar_top:
+  file: cutscenes_bar
+  height: 48
+  ascent: 24
+
+# The bottom letterbox bar: drawn in the ACTION BAR, whose line sits 68 GUI
+# pixels above the bottom edge. A negative ascent drops it 31 below that
+# line's baseline, so it covers the bottom 34 GUI pixels and runs off the
+# screen.
+bar_bottom:
+  file: cutscenes_bar
+  height: 48
+  ascent: -31

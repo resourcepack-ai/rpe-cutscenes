@@ -1,0 +1,6 @@
+name: Cutscenes
+author: ResourcePack AI
+version: ${version}
+# Installed by the RPECutscenes plugin from its own jar. Edit freely - a newer
+# plugin build overwrites its own files and leaves anything you add, and keeps
+# a file of its own that you changed.

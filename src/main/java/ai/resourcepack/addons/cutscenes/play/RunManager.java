@@ -1,0 +1,219 @@
+package ai.resourcepack.addons.cutscenes.play;
+
+import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
+import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
+import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
+import ai.resourcepack.addons.cutscenes.api.CutsceneStartEvent;
+import ai.resourcepack.addons.cutscenes.api.Cutscenes;
+import ai.resourcepack.addons.cutscenes.scene.Scenes;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire;
+import ai.resourcepack.common.scheduler.Tasks;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.EventExecutor;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Every run playing, who is in which, and the {@link Cutscenes} service other
+ * plugins reach them through. Also the listener that keeps a viewer in their
+ * scene (Paper's "stop spectating" cancelled, the spectator teleport menu
+ * refused) and puts them back if they leave, or if the server stopped while
+ * they watched.
+ */
+public final class RunManager implements Cutscenes, Listener {
+    private final CutscenesPlugin plugin;
+    private final List<Run> runs = new CopyOnWriteArrayList<>();
+    private final Map<UUID, Run> byViewer = new ConcurrentHashMap<>();
+    private Map<String, EmoteFiles.Emote> ownEmotes = Map.of();
+
+    public RunManager(CutscenesPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /** Reads the built-in emotes' lengths, which the gait and the clips are timed by. */
+    public void load() {
+        ownEmotes = EmoteFiles.own(plugin);
+    }
+
+    Map<String, EmoteFiles.Emote> ownEmotes() {
+        return ownEmotes;
+    }
+
+    // ------------------------------------------------------------------ Cutscenes
+
+    @Override
+    public List<String> ids() {
+        return plugin.scenes().ids();
+    }
+
+    @Override
+    public Optional<SceneWire.Scene> scene(String id) {
+        return plugin.scenes().get(id).map(Scenes.Entry::scene);
+    }
+
+    @Override
+    public Optional<CutsceneRun> play(String id, Collection<? extends Player> viewers) {
+        Optional<Scenes.Entry> entry = plugin.scenes().get(id);
+        if (entry.isEmpty()) return Optional.empty();
+        return start(entry.get().scene(), viewers, false, null).map(r -> r);
+    }
+
+    @Override
+    public Optional<CutsceneRun> runOf(Player player) {
+        return runOfInternal(player).map(r -> r);
+    }
+
+    Optional<Run> runOfInternal(Player player) {
+        return player == null ? Optional.empty() : Optional.ofNullable(byViewer.get(player.getUniqueId()));
+    }
+
+    @Override
+    public Collection<? extends CutsceneRun> runs() {
+        return Collections.unmodifiableList(runs);
+    }
+
+    /** Play on server from the editor: an unsaved scene, for the player who opened it. */
+    public void preview(Player opener, SceneWire.Scene scene, Set<String> allowedCommands) {
+        start(scene, List.of(opener), true, allowedCommands);
+    }
+
+    private Optional<Run> start(SceneWire.Scene scene, Collection<? extends Player> who, boolean preview, Set<String> allowed) {
+        World world = scene.area == null ? null : Bukkit.getWorld(scene.area.world);
+        if (world == null) {
+            plugin.getLogger().warning("Scene " + scene.id + " plays in " + (scene.area == null ? "no world" : scene.area.world)
+                    + ", which is not loaded.");
+            return Optional.empty();
+        }
+        List<Player> viewers = new ArrayList<>();
+        for (Player p : who) {
+            if (p != null && p.isOnline() && !viewers.contains(p)) viewers.add(p);
+        }
+        if (viewers.isEmpty()) return Optional.empty();
+        CutsceneStartEvent ask = new CutsceneStartEvent(scene, viewers, preview);
+        Bukkit.getPluginManager().callEvent(ask);
+        if (ask.isCancelled()) return Optional.empty();
+        for (Player p : viewers) {
+            Run old = byViewer.get(p.getUniqueId());
+            if (old != null) old.leave(p, CutsceneEndEvent.Cause.STOPPED);
+        }
+        Run run = new Run(plugin, this, scene, world, preview, allowed);
+        if (!run.start(viewers)) return Optional.empty();
+        runs.add(run);
+        for (Player p : run.viewers()) byViewer.put(p.getUniqueId(), run);
+        return Optional.of(run);
+    }
+
+    void forget(Player p) {
+        byViewer.remove(p.getUniqueId());
+    }
+
+    void ended(Run run) {
+        runs.remove(run);
+        byViewer.values().removeIf(r -> r == run);
+    }
+
+    /** Ends every run, putting everybody back. */
+    public void stopAll() {
+        for (Run r : List.copyOf(runs)) r.end(CutsceneEndEvent.Cause.STOPPED);
+    }
+
+    /** Stops a player's run for them alone. False when they were not watching one. */
+    public boolean stop(Player p) {
+        Run r = byViewer.get(p.getUniqueId());
+        if (r == null) return false;
+        r.leave(p, CutsceneEndEvent.Cause.STOPPED);
+        return true;
+    }
+
+    /** A viewer skips: they leave, and the run ends if they were the last. */
+    public boolean skip(Player p) {
+        Run r = byViewer.get(p.getUniqueId());
+        if (r == null) return false;
+        r.leave(p, CutsceneEndEvent.Cause.SKIPPED);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ keeping viewers in
+
+    /** Registers the listeners, Paper's spectator event by reflection (Spigot has none; the run re-attaches every tick there). */
+    public void register() {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        try {
+            @SuppressWarnings("unchecked")
+            Class<? extends Event> stop = (Class<? extends Event>) Class.forName(
+                    "com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent");
+            EventExecutor executor = (listener, event) -> {
+                if (!stop.isInstance(event) || !(event instanceof Cancellable c)) return;
+                Player p = ((org.bukkit.event.player.PlayerEvent) event).getPlayer();
+                Run r = byViewer.get(p.getUniqueId());
+                if (r != null && !r.switching) c.setCancelled(true);
+            };
+            Bukkit.getPluginManager().registerEvent(stop, this, EventPriority.NORMAL, executor, plugin, false);
+        } catch (ClassNotFoundException | ClassCastException ignored) {
+            // Spigot.
+        }
+    }
+
+    public void unregister() {
+        HandlerList.unregisterAll(this);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        Run r = byViewer.get(event.getPlayer().getUniqueId());
+        if (r != null) r.leave(event.getPlayer(), CutsceneEndEvent.Cause.QUIT);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        for (Run r : runs) r.hideFromNewcomer(p);
+        Stranded.State state = plugin.stranded().read(p.getUniqueId());
+        if (state == null) return;
+        // The server stopped while they watched: put them back as they were before it.
+        Tasks.onLater(plugin, p, () -> {
+            if (!p.isOnline() || byViewer.containsKey(p.getUniqueId())) return;
+            Stranded.restore(p, state);
+            Location back = Stranded.location(state);
+            if (back != null) Stage.move(p, back);
+            plugin.stranded().forget(p.getUniqueId());
+            plugin.messages().send(p, "stranded-restored");
+        }, 2L);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.SPECTATE) return;
+        Run r = byViewer.get(event.getPlayer().getUniqueId());
+        if (r != null && !r.switching) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onGameMode(PlayerGameModeChangeEvent event) {
+        Run r = byViewer.get(event.getPlayer().getUniqueId());
+        if (r != null && !r.switching && event.getNewGameMode() != GameMode.SPECTATOR) event.setCancelled(true);
+    }
+}

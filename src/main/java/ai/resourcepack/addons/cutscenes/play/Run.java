@@ -1,0 +1,696 @@
+package ai.resourcepack.addons.cutscenes.play;
+
+import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
+import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
+import ai.resourcepack.addons.cutscenes.api.CutsceneEvent;
+import ai.resourcepack.addons.cutscenes.api.CutsceneMarkerEvent;
+import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.Actor;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.Camera;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.Clip;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.Marker;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.SceneEvent;
+import ai.resourcepack.addons.cutscenes.wire.SceneWire.ScreenItem;
+import ai.resourcepack.common.scheduler.Tasks;
+import ai.resourcepack.engine.RPEnginePlugin;
+import ai.resourcepack.engine.api.ContentId;
+import ai.resourcepack.engine.api.EmoteInfo;
+import ai.resourcepack.engine.api.SoundInfo;
+import ai.resourcepack.engine.api.VehicleInfo;
+import ai.resourcepack.engine.api.VehicleSeat;
+import ai.resourcepack.engine.api.VfxOptions;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.SoundCategory;
+import org.bukkit.WeatherType;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * One scene playing for a group of viewers.
+ *
+ * <p><b>The camera.</b> Every camera of the scene is an invisible item display
+ * of its own, shown only to the viewers, moved every tick to where
+ * {@link Sampler#cameraPose} puts it with a two-tick glide, so the client
+ * interpolates between moves. The viewers are spectators spectating the live
+ * camera's display. A cut is {@code setSpectatorTarget} onto another camera's
+ * display, which is already where it should be: a clean cut, with no frame of
+ * one camera gliding across the scene to where the next shot starts, which is
+ * what re-teleporting a single display would risk (the client may receive the
+ * zero-length glide and the move in either order).
+ *
+ * <p><b>The clock</b> is ticks from the start, advanced once a game tick on
+ * the thread owning the area's middle ({@link Tasks#atTimer}). Everything
+ * continuous (where an actor or a camera is, what a figure is playing) is
+ * worked out from the tick alone, so a seek or a marker jump lands right.
+ * Everything that happens at a moment (a sound, a command, a title) fires as
+ * the clock passes it and is skipped by a jump.
+ */
+public final class Run implements CutsceneRun, Cast.Context {
+    private final CutscenesPlugin plugin;
+    private final RPEnginePlugin engine;
+    private final RunManager manager;
+    private final SceneWire.Scene scene;
+    private final World world;
+    private final int[] origin;
+    private final boolean preview;
+    /** Console commands a preview may run (the saved scene's); null for a saved scene, which runs all of its own. */
+    private final Set<String> allowedCommands;
+    private final List<Player> viewers = new ArrayList<>();
+    private final Map<UUID, Stranded.State> saved = new HashMap<>();
+    private final Map<UUID, Integer> sneak = new HashMap<>();
+    private final Map<UUID, Integer> joinedAt = new HashMap<>();
+    private final Map<String, ItemDisplay> cameras = new LinkedHashMap<>();
+    private final Map<String, Cast.Member> members = new LinkedHashMap<>();
+    private final Map<String, ActorClock.Length> lengthCache = new HashMap<>();
+    private final List<Location> blocks = new ArrayList<>();
+    private final List<int[]> particleBursts = new ArrayList<>();
+    private final List<SceneEvent> timedParticles = new ArrayList<>();
+    private final List<ScreenItem> screenItems;
+    private final Screen screen;
+    private final ActorClock.Lengths lengths;
+    private Tasks.Handle timer;
+    private int tick = -1;
+    private int processed = -1;
+    private Integer seekTo;
+    private boolean paused;
+    private long pausedAt;
+    private boolean ended;
+    private boolean timeChanged;
+    private boolean weatherChanged;
+    private boolean musicStarted;
+    private boolean dialogShown;
+    private Camera live;
+    private Sampler.Pose livePose;
+    /** Set while this run moves a spectator itself, so the listener lets the change through. */
+    boolean switching;
+
+    Run(CutscenesPlugin plugin, RunManager manager, SceneWire.Scene scene, World world, boolean preview, Set<String> allowedCommands) {
+        this.plugin = plugin;
+        this.engine = plugin.engine();
+        this.manager = manager;
+        this.scene = scene;
+        this.world = world;
+        this.origin = scene.area.min.clone();
+        this.preview = preview;
+        this.allowedCommands = allowedCommands;
+        this.screenItems = Sampler.ordered(scene.screen, s -> s.t);
+        this.screen = new Screen(this);
+        Map<String, EmoteFiles.Emote> own = manager.ownEmotes();
+        this.lengths = new ActorClock.Lengths() {
+            @Override
+            public ActorClock.Length emote(String id) {
+                return lengthCache.computeIfAbsent(id, k -> {
+                    EmoteFiles.Emote e = own.get(k);
+                    if (e != null) return new ActorClock.Length(e.length(), e.loop());
+                    Optional<EmoteInfo> info = engine.emotes().info(k);
+                    return info.map(i -> new ActorClock.Length(i.length(), i.loop())).orElse(null);
+                });
+            }
+        };
+    }
+
+    // ------------------------------------------------------------------ starting
+
+    /** Stands the scene up and takes the viewers in. False when nobody could be taken (nothing has changed then). */
+    boolean start(List<Player> who) {
+        for (Player p : who) {
+            try {
+                saved.put(p.getUniqueId(), plugin.stranded().save(p, scene.id));
+                viewers.add(p);
+            } catch (IOException e) {
+                plugin.getLogger().warning("Could not save " + p.getName() + "'s state, so they are not taken into "
+                        + scene.id + ": " + e.getMessage());
+                plugin.messages().send(p, "play-state-failed");
+            }
+        }
+        if (viewers.isEmpty()) return false;
+
+        if (scene.actors != null) {
+            for (Actor a : scene.actors) {
+                Cast.Member m = a == null ? null : Cast.of(this, a);
+                if (m != null) members.put(a.id, m);
+            }
+        }
+        if (scene.cameras != null) {
+            for (Camera c : scene.cameras) {
+                if (c == null || c.id == null) continue;
+                Sampler.Pose pose = Sampler.cameraPose(scene, c, 0);
+                cameras.put(c.id, Stage.display(plugin, pose == null ? centre() : at(pose), viewers));
+            }
+        }
+        if (cameras.isEmpty()) {
+            plugin.getLogger().warning("Scene " + scene.id + " has no camera; its viewers watch from the middle of the area.");
+            cameras.put("", Stage.display(plugin, centre(), viewers));
+        }
+        live = Sampler.liveCamera(scene, 0);
+        livePose = live == null ? null : Sampler.cameraPose(scene, live, 0);
+        Location startAt = livePose == null ? centre() : at(livePose);
+
+        for (Player p : viewers) {
+            p.closeInventory();
+            hideAround(p);
+            switching = true;
+            try {
+                if (p.getSpectatorTarget() != null) p.setSpectatorTarget(null);
+                Stage.move(p, startAt);
+                p.setGameMode(GameMode.SPECTATOR);
+            } finally {
+                switching = false;
+            }
+            joinedAt.put(p.getUniqueId(), 0);
+            if (scene.settings != null && "sneak".equals(scene.settings.skip)) plugin.messages().send(p, "skip-hint");
+            if (preview) plugin.messages().send(p, "preview-start", "scene", scene.id);
+        }
+        if (scene.settings != null && scene.settings.freezeTime && scene.settings.time != null) {
+            for (Player p : viewers) p.setPlayerTime(scene.settings.time, false);
+            timeChanged = true;
+        }
+        timer = Tasks.atTimer(plugin, centre(), this::step, 1L, 1L);
+        return true;
+    }
+
+    /** Hides a viewer from everybody outside the run, and (hideOthers) everybody else from them. */
+    void hideAround(Player p) {
+        boolean others = scene.settings == null || scene.settings.hideOthers;
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o.equals(p)) continue;
+            if (!viewers.contains(o)) o.hidePlayer(plugin, p);
+            if (others || viewers.contains(o)) p.hidePlayer(plugin, o);
+        }
+    }
+
+    /** Somebody joined the server mid-run: they do not see the viewers, and (hideOthers) the viewers do not see them. */
+    void hideFromNewcomer(Player o) {
+        boolean others = scene.settings == null || scene.settings.hideOthers;
+        for (Player p : viewers) {
+            o.hidePlayer(plugin, p);
+            if (others) p.hidePlayer(plugin, o);
+        }
+    }
+
+    private Location centre() {
+        int[] max = scene.area.max;
+        return new Location(world, (origin[0] + max[0] + 1) / 2.0, (origin[1] + max[1] + 1) / 2.0, (origin[2] + max[2] + 1) / 2.0);
+    }
+
+    // ------------------------------------------------------------------ the clock
+
+    private void step() {
+        if (ended) return;
+        viewers.removeIf(p -> !p.isOnline());
+        if (viewers.isEmpty()) {
+            end(CutsceneEndEvent.Cause.QUIT);
+            return;
+        }
+        boolean jumped = false;
+        if (seekTo != null) {
+            tick = seekTo;
+            processed = tick - 1;
+            seekTo = null;
+            jumped = true;
+        } else if (paused) {
+            if (dialogDone()) paused = false;
+        } else {
+            tick++;
+        }
+        if (tick >= scene.length) {
+            end(CutsceneEndEvent.Cause.FINISHED);
+            return;
+        }
+        boolean moved = tick != processed;
+        if (moved) fireBetween(processed, tick);
+        if (ended) return;
+        if (moved || jumped) {
+            for (Cast.Member m : members.values()) {
+                try {
+                    m.update(tick, jumped);
+                } catch (RuntimeException e) {
+                    plugin.getLogger().warning("Actor " + m.actor.id + " in " + scene.id + ": " + e);
+                    m.failed = true;
+                }
+            }
+            particles();
+        }
+        moveCameras(tick, jumped || processed < 0);
+        attach();
+        skips();
+        if (ended) return;
+        screen.tick(tick);
+        processed = tick;
+    }
+
+    /** Everything that happens at a moment between {@code after} (excluded) and {@code upTo} (included). */
+    private void fireBetween(int after, int upTo) {
+        for (SceneEvent e : Sampler.ordered(scene.events, x -> x.t)) {
+            if (e.t > after && e.t <= upTo) event(e);
+        }
+        for (ScreenItem s : screenItems) {
+            if (s.t > after && s.t <= upTo) screen.fire(s, upTo);
+        }
+        if (scene.actors != null) {
+            for (Actor a : scene.actors) {
+                if (a == null || a.clips == null) continue;
+                for (Clip c : a.clips) {
+                    if (c != null && c.t > after && c.t <= upTo) actorMoment(a, c);
+                }
+            }
+        }
+        for (Marker m : Sampler.ordered(scene.markers, x -> x.t)) {
+            if (m.t > after && m.t <= upTo && m.name != null) Bukkit.getPluginManager().callEvent(new CutsceneMarkerEvent(this, m.name));
+        }
+    }
+
+    private void moveCameras(int t, boolean snap) {
+        if (scene.cameras != null) {
+            for (Camera c : scene.cameras) {
+                ItemDisplay d = c == null ? null : cameras.get(c.id);
+                if (d == null || !d.isValid()) continue;
+                Sampler.Pose pose = Sampler.cameraPose(scene, c, t);
+                if (pose == null) continue;
+                if (snap) Stage.glide(d, 0);
+                Stage.move(d, at(pose));
+                if (snap) Stage.glide(d, 2);
+            }
+        }
+        Camera now = Sampler.liveCamera(scene, t);
+        live = now;
+        livePose = now == null ? null : Sampler.cameraPose(scene, now, t);
+    }
+
+    private ItemDisplay liveDisplay() {
+        ItemDisplay d = live == null ? null : cameras.get(live.id);
+        return d != null ? d : cameras.values().iterator().next();
+    }
+
+    /** Keeps every viewer on the live camera: after a cut, after Spigot let them go, and twice as they join. */
+    private void attach() {
+        ItemDisplay cam = liveDisplay();
+        for (Player p : viewers) {
+            int since = joinedAt.merge(p.getUniqueId(), 1, Integer::sum);
+            switching = true;
+            try {
+                if (p.getGameMode() != GameMode.SPECTATOR) p.setGameMode(GameMode.SPECTATOR);
+                if (since == 3 || since == 10) {
+                    // The client may not have had the display yet when it was first
+                    // told to look through it, and silently ignores that: tell it again.
+                    p.setSpectatorTarget(null);
+                }
+                if (p.getSpectatorTarget() != cam) p.setSpectatorTarget(cam);
+            } catch (RuntimeException ignored) {
+                // A camera in another world for a tick: next tick.
+            } finally {
+                switching = false;
+            }
+        }
+    }
+
+    private void skips() {
+        if (scene.settings == null || !"sneak".equals(scene.settings.skip)) return;
+        for (Player p : List.copyOf(viewers)) {
+            if (p.isSneaking()) {
+                int held = sneak.merge(p.getUniqueId(), 1, Integer::sum);
+                if (held >= 20) {
+                    leave(p, CutsceneEndEvent.Cause.SKIPPED);
+                    if (ended) return;
+                }
+            } else {
+                sneak.remove(p.getUniqueId());
+            }
+        }
+    }
+
+    private boolean dialogDone() {
+        if (System.currentTimeMillis() - pausedAt > plugin.settings().dialogPauseSeconds() * 1000L) return true;
+        if (System.currentTimeMillis() - pausedAt < 500) return false;
+        for (Player p : viewers) {
+            if (engine.dialogs().showing(p).isPresent()) return false;
+        }
+        return true;
+    }
+
+    void pauseForDialog() {
+        paused = true;
+        pausedAt = System.currentTimeMillis();
+        dialogShown = true;
+    }
+
+    // ------------------------------------------------------------------ moments
+
+    private void event(SceneEvent e) {
+        if (e.kind == null) return;
+        double vol = e.volume != null ? e.volume : 1;
+        double pitch = e.pitch != null ? e.pitch : 1;
+        Location at = e.pos != null && e.pos.length >= 3 ? at(e.pos, e.yaw == null ? 0 : e.yaw, 0) : null;
+        switch (e.kind) {
+            case "sound" -> {
+                if (e.id != null) playSound(e.id, at, vol, pitch);
+            }
+            case "music" -> ContentId.parse(e.id == null ? "" : e.id).ifPresent(id -> {
+                for (Player p : viewers) musicStarted |= engine.music().play(p, id);
+            });
+            case "vfx" -> {
+                if (at != null) vfx(e.id, at, viewers, null);
+            }
+            case "particles" -> {
+                if (at == null) return;
+                burst(e.id, at, e.count, e.spread, e.speed);
+                if (e.length != null && e.length > 1) {
+                    timedParticles.add(e);
+                    particleBursts.add(new int[]{timedParticles.size() - 1, e.t + e.length});
+                }
+            }
+            case "block" -> {
+                if (at == null || e.value == null) return;
+                BlockData data;
+                try {
+                    data = Bukkit.createBlockData(e.value);
+                } catch (IllegalArgumentException ex) {
+                    plugin.getLogger().warning("Scene " + scene.id + ": '" + e.value + "' is not block data.");
+                    return;
+                }
+                Location block = at.getBlock().getLocation();
+                for (Player p : viewers) p.sendBlockChange(block, data);
+                blocks.add(block);
+            }
+            case "command" -> command(e.text);
+            case "event" -> {
+                if (e.text != null) Bukkit.getPluginManager().callEvent(new CutsceneEvent(this, e.text));
+            }
+            case "time" -> {
+                try {
+                    long time = Long.parseLong(e.value == null ? "" : e.value.trim());
+                    for (Player p : viewers) p.setPlayerTime(Math.floorMod(time, 24000L), false);
+                    timeChanged = true;
+                } catch (NumberFormatException ex) {
+                    plugin.getLogger().warning("Scene " + scene.id + ": time '" + e.value + "' is not a number.");
+                }
+            }
+            case "weather" -> {
+                WeatherType w = "clear".equalsIgnoreCase(e.value) ? WeatherType.CLEAR : WeatherType.DOWNFALL;
+                for (Player p : viewers) p.setPlayerWeather(w);
+                weatherChanged = true;
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void command(String text) {
+        if (text == null || text.isBlank()) return;
+        String c = text.startsWith("/") ? text.substring(1) : text;
+        if (allowedCommands != null && !allowedCommands.contains(text)) {
+            for (Player p : viewers) plugin.messages().send(p, "preview-command-skipped", "command", c);
+            return;
+        }
+        if (c.contains("{player}")) {
+            for (Player p : List.copyOf(viewers)) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("{player}", p.getName()));
+        } else {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
+        }
+    }
+
+    private void actorMoment(Actor a, Clip c) {
+        if (c.kind == null) return;
+        Cast.Member m = members.get(a.id);
+        Location at = m == null ? null : m.location();
+        if (at == null) return;
+        switch (c.kind) {
+            case "sound" -> {
+                if (c.id != null) playSound(c.id, at, c.volume != null ? c.volume : 1, c.pitch != null ? c.pitch : 1);
+            }
+            case "vfx" -> vfx(c.id, at, audience(a) == null ? viewers : audience(a), m.entity());
+            default -> {
+            }
+        }
+    }
+
+    /** Particles from actor clips and timed particle events, every tick they last. */
+    private void particles() {
+        if (scene.actors != null) {
+            for (Actor a : scene.actors) {
+                if (a == null || a.clips == null) continue;
+                for (Clip c : a.clips) {
+                    if (c == null || !"particles".equals(c.kind)) continue;
+                    int length = c.length != null && c.length > 0 ? c.length : 1;
+                    if (tick < c.t || tick >= c.t + length) continue;
+                    Cast.Member m = members.get(a.id);
+                    Location at = m == null ? null : m.location();
+                    if (at == null) continue;
+                    if (c.offset != null && c.offset.length >= 3) at = at.clone().add(c.offset[0], c.offset[1], c.offset[2]);
+                    burst(c.id, at, c.count, c.spread, c.speed);
+                }
+            }
+        }
+        for (int[] b : particleBursts) {
+            SceneEvent e = timedParticles.get(b[0]);
+            if (tick > e.t && tick < b[1]) burst(e.id, at(e.pos, 0, 0), e.count, e.spread, e.speed);
+        }
+    }
+
+    private void burst(String id, Location at, Integer count, Double spread, Double speed) {
+        Particle particle = particle(id);
+        if (particle == null) return;
+        double s = spread != null ? spread : 0.2;
+        int n = count != null ? Math.max(1, Math.min(500, count)) : 8;
+        for (Player p : viewers) p.spawnParticle(particle, at, n, s, s, s, speed != null ? speed : 0);
+    }
+
+    static Particle particle(String id) {
+        if (id == null) return null;
+        String name = id.toLowerCase(Locale.ROOT);
+        if (name.startsWith("minecraft:")) name = name.substring("minecraft:".length());
+        for (Particle p : Particle.values()) {
+            if (p.getKey().getKey().equals(name) || p.name().equalsIgnoreCase(name)) {
+                return p.getDataType() == Void.class ? p : null;
+            }
+        }
+        return null;
+    }
+
+    private void vfx(String id, Location at, List<Player> audience, Entity follow) {
+        Optional<ContentId> vid = ContentId.parse(id == null ? "" : id);
+        if (vid.isEmpty() || viewers.isEmpty()) return;
+        VfxOptions.Builder b = VfxOptions.builder().audience(audience);
+        if (follow != null) b.follow(follow);
+        engine.vfx().play(vid.get(), at, viewers.get(0), b.build());
+    }
+
+    /** A sound by content id or vanilla event, at a place or (null) at each viewer. */
+    void playSound(String id, Location at, double volume, double pitch) {
+        String event = id;
+        Optional<SoundInfo> info = engine.sounds().info(id);
+        if (info.isPresent()) event = info.get().event();
+        for (Player p : viewers) {
+            p.playSound(at != null ? at : p.getLocation(), event, SoundCategory.MASTER, (float) volume, (float) pitch);
+        }
+    }
+
+    // ------------------------------------------------------------------ Cast.Context
+
+    @Override
+    public CutscenesPlugin plugin() {
+        return plugin;
+    }
+
+    @Override
+    public SceneWire.Scene scene() {
+        return scene;
+    }
+
+    @Override
+    public World world() {
+        return world;
+    }
+
+    @Override
+    public Location at(double[] pos, double yaw, double pitch) {
+        return new Location(world, origin[0] + pos[0], origin[1] + pos[1], origin[2] + pos[2], (float) yaw, (float) pitch);
+    }
+
+    private Location at(Sampler.Pose pose) {
+        return at(pose.pos(), pose.yaw(), pose.pitch());
+    }
+
+    @Override
+    public List<Player> viewers() {
+        return List.copyOf(viewers);
+    }
+
+    @Override
+    public List<Player> audience(Actor actor) {
+        return "everyone".equals(actor.audience) ? null : List.copyOf(viewers);
+    }
+
+    @Override
+    public Player viewerInSlot(int slot) {
+        int slots = scene.settings != null && scene.settings.viewerSlots != null ? scene.settings.viewerSlots : 1;
+        return slot >= 0 && slot < slots && slot < viewers.size() ? viewers.get(slot) : null;
+    }
+
+    @Override
+    public ActorClock.Lengths lengths() {
+        return lengths;
+    }
+
+    @Override
+    public double[] seat(Actor vehicle, int index) {
+        VehicleInfo info = ContentId.parse(vehicle.ref == null ? "" : vehicle.ref).flatMap(id -> engine.vehicles().info(id)).orElse(null);
+        if (info == null || index < 0 || index >= info.seats().size()) return null;
+        VehicleSeat s = info.seats().get(index);
+        return new double[]{s.x(), s.y(), s.z()};
+    }
+
+    List<ScreenItem> screenItems() {
+        return screenItems;
+    }
+
+    boolean holds(Player p) {
+        return viewers.contains(p);
+    }
+
+    boolean preview() {
+        return preview;
+    }
+
+    // ------------------------------------------------------------------ ending
+
+    /** One viewer leaves; the run ends with them if they were the last. */
+    void leave(Player p, CutsceneEndEvent.Cause cause) {
+        if (!viewers.contains(p)) return;
+        putBack(p);
+        viewers.remove(p);
+        manager.forget(p);
+        if (cause == CutsceneEndEvent.Cause.SKIPPED && !viewers.isEmpty()) plugin.messages().send(p, "skipped");
+        if (viewers.isEmpty()) end(cause);
+    }
+
+    private void putBack(Player p) {
+        Stranded.State state = saved.get(p.getUniqueId());
+        screen.clear(p);
+        for (Location b : blocks) p.sendBlockChange(b, b.getBlock().getBlockData());
+        if (timeChanged) p.resetPlayerTime();
+        if (weatherChanged) p.resetPlayerWeather();
+        if (musicStarted) engine.music().stop(p);
+        if (dialogShown && engine.dialogs().showing(p).isPresent()) engine.dialogs().close(p);
+        Location to = null;
+        String end = scene.settings == null ? "return" : scene.settings.end;
+        if ("stay".equals(end) && livePose != null) {
+            to = at(livePose);
+        } else if ("position".equals(end) && scene.settings.endPosition != null && scene.settings.endPosition.pos != null) {
+            to = at(scene.settings.endPosition.pos, scene.settings.endPosition.yaw, scene.settings.endPosition.pitch);
+        }
+        if (to == null && state != null) to = Stranded.location(state);
+        switching = true;
+        try {
+            if (p.getSpectatorTarget() != null) p.setSpectatorTarget(null);
+            if (state != null) Stranded.restore(p, state);
+            else p.setGameMode(Bukkit.getDefaultGameMode());
+            if (to != null) Stage.move(p, to);
+        } finally {
+            switching = false;
+        }
+        unhide(p);
+        plugin.stranded().forget(p.getUniqueId());
+    }
+
+    private void unhide(Player p) {
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o.equals(p)) continue;
+            Optional<Run> theirs = manager.runOfInternal(o);
+            boolean otherRun = theirs.isPresent() && theirs.get() != this;
+            if (!otherRun) {
+                o.showPlayer(plugin, p);
+                p.showPlayer(plugin, o);
+            }
+        }
+    }
+
+    void end(CutsceneEndEvent.Cause cause) {
+        if (ended) return;
+        ended = true;
+        if (timer != null) timer.cancel();
+        for (Player p : List.copyOf(viewers)) {
+            putBack(p);
+            manager.forget(p);
+        }
+        for (Cast.Member m : members.values()) {
+            try {
+                m.despawn();
+            } catch (RuntimeException ignored) {
+                // Gone already.
+            }
+        }
+        for (ItemDisplay d : cameras.values()) d.remove();
+        screen.clear();
+        viewers.clear();
+        manager.ended(this);
+        Bukkit.getPluginManager().callEvent(new CutsceneEndEvent(this, cause));
+    }
+
+    // ------------------------------------------------------------------ CutsceneRun
+
+    @Override
+    public int tick() {
+        return Math.max(0, tick);
+    }
+
+    @Override
+    public boolean paused() {
+        return paused;
+    }
+
+    @Override
+    public boolean ended() {
+        return ended;
+    }
+
+    @Override
+    public void seek(int t) {
+        if (ended) return;
+        seekTo = Math.max(0, Math.min(scene.length - 1, t));
+    }
+
+    @Override
+    public boolean jump(String marker) {
+        if (scene.markers == null || marker == null) return false;
+        for (Marker m : scene.markers) {
+            if (m != null && marker.equalsIgnoreCase(m.name)) {
+                seek(m.t);
+                paused = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void stop() {
+        end(CutsceneEndEvent.Cause.STOPPED);
+    }
+
+    /** A set of every viewer's id, for the listener. */
+    Set<UUID> viewerIds() {
+        Set<UUID> ids = new HashSet<>();
+        for (Player p : viewers) ids.add(p.getUniqueId());
+        return ids;
+    }
+}

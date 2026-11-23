@@ -1,0 +1,137 @@
+# RPE Cutscenes. Every message a player sees is at the bottom, in MiniMessage
+# (https://docs.advntr.dev/minimessage/format.html). /cutscene reload re-reads
+# this file.
+
+area:
+  # The biggest area a scene may play in, in blocks. The editor draws every
+  # block of it, so bigger is slower to open. Never more than 256 x 128 x 256.
+  max-size:
+    x: 128
+    y: 96
+    z: 128
+
+wand:
+  # The item /cutscene wand hands out. Left-click a block for the first
+  # corner, right-click for the second.
+  item: blaze_rod
+
+edit:
+  # /cutscene edit opens Studio's cutscene editor in the browser through an
+  # edit session. Off here, nobody on this server can open one.
+  enabled: true
+  # Where Studio is. Leave it unless you were told otherwise.
+  url: https://studio.resourcepack.ai
+
+# Where a subtitle (a line of dialogue) is shown: "actionbar" (above the
+# hotbar) or "title" (the small line under the middle of the screen).
+subtitle-style: actionbar
+
+typewriter:
+  # How fast a typewriter subtitle reveals itself, in letters a tick (20 ticks a second).
+  letters-per-tick: 1.0
+  # A typewriter subtitle with a voice plays it on every Nth letter.
+  voice-every: 2
+
+# A dialog item with "pause" stops the scene's clock until the viewer clicks a
+# button that runs /cutscene jump <marker>, the dialog closes, or this many
+# seconds pass. (Pressing Escape on a dialog tells the server nothing, so this
+# is what keeps a viewer from waiting for ever; they can also hold sneak to skip.)
+dialog-pause-timeout: 120
+
+# Tell staff (cutscenes.update) when a newer RPE Cutscenes is out.
+update-check: true
+
+messages:
+  prefix: "<bold><gradient:#ffd23f:#ff8a3d>CUTSCENES</gradient></bold> <#5f6368>▏</#5f6368>"
+
+  # Subtitles. <speaker> and <text> are the line's own, colour codes and all.
+  subtitle-format: "<yellow><speaker></yellow><white>: <text>"
+  subtitle-format-no-speaker: "<white><text>"
+
+  no-permission: "{prefix} <#ff5c5c>You don't have permission for that."
+  players-only: "{prefix} <#ff5c5c>Only a player can do that."
+  help-header: "{prefix} <#e8eaed>Cutscenes <#9aa0a6>- click one to fill it in"
+  help-wand: "<#9aa0a6> <click:suggest_command:'/{label} wand'><#ffd23f>/{label} wand</#ffd23f></click> - the selection wand"
+  help-pos1: "<#9aa0a6> <click:suggest_command:'/{label} pos1'><#ffd23f>/{label} pos1</#ffd23f></click> - first corner at your feet"
+  help-pos2: "<#9aa0a6> <click:suggest_command:'/{label} pos2'><#ffd23f>/{label} pos2</#ffd23f></click> - second corner at your feet"
+  help-create: "<#9aa0a6> <click:suggest_command:'/{label} create '><#ffd23f>/{label} create <id></#ffd23f></click> - a new scene in your selection"
+  help-delete: "<#9aa0a6> <click:suggest_command:'/{label} delete '><#ffd23f>/{label} delete <id></#ffd23f></click> - delete a scene"
+  help-list: "<#9aa0a6> <click:suggest_command:'/{label} list'><#ffd23f>/{label} list</#ffd23f></click> - every scene"
+  help-info: "<#9aa0a6> <click:suggest_command:'/{label} info '><#ffd23f>/{label} info <id></#ffd23f></click> - what a scene holds"
+  help-area: "<#9aa0a6> <click:suggest_command:'/{label} area '><#ffd23f>/{label} area <id></#ffd23f></click> - show a scene's area"
+  help-resize: "<#9aa0a6> <click:suggest_command:'/{label} resize '><#ffd23f>/{label} resize <id></#ffd23f></click> - move a scene to your selection"
+  help-edit: "<#9aa0a6> <click:suggest_command:'/{label} edit '><#ffd23f>/{label} edit <id></#ffd23f></click> - open the editor (<#ffd23f>edit close</#ffd23f> hangs up)"
+  help-play: "<#9aa0a6> <click:suggest_command:'/{label} play '><#ffd23f>/{label} play <id> [players|@a|radius:N]</#ffd23f></click> - play it"
+  help-stop: "<#9aa0a6> <click:suggest_command:'/{label} stop'><#ffd23f>/{label} stop [player|all]</#ffd23f></click> - stop watching"
+  help-skip: "<#9aa0a6> <click:suggest_command:'/{label} skip'><#ffd23f>/{label} skip</#ffd23f></click> - skip the scene you are watching"
+  help-jump: "<#9aa0a6> <click:suggest_command:'/{label} jump '><#ffd23f>/{label} jump <marker></#ffd23f></click> - jump to a marker"
+  help-reload: "<#9aa0a6> <click:suggest_command:'/{label} reload'><#ffd23f>/{label} reload</#ffd23f></click> - re-read config.yml and every scene"
+
+  wand-name: "<#ffd23f>Cutscene wand"
+  wand-lore-1: "<#9aa0a6>Left-click a block: first corner"
+  wand-lore-2: "<#9aa0a6>Right-click a block: second corner"
+  wand-given: "{prefix} <#e8eaed>Here's the wand. Left-click one corner, right-click the other, then <#ffd23f>/cutscene create <id></#ffd23f>."
+  pos1: "{prefix} <#e8eaed>First corner at <#ffd23f>{x} {y} {z}</#ffd23f>."
+  pos2: "{prefix} <#e8eaed>Second corner at <#ffd23f>{x} {y} {z}</#ffd23f>."
+  selection-size: "<#e8eaed>Selection <#ffd23f>{x} x {y} x {z}</#ffd23f> <#9aa0a6>({blocks} blocks)"
+  selection-too-big: "<#ff5c5c>Selection {x} x {y} x {z} is too big <#9aa0a6>(at most {mx} x {my} x {mz})"
+  no-selection: "{prefix} <#ff5c5c>Select an area first: <#ffd23f>/cutscene wand</#ffd23f>, then left-click and right-click its corners."
+  too-big: "{prefix} <#ff5c5c>That selection is {x} x {y} x {z}; a scene's area is at most {mx} x {my} x {mz} (area.max-size in config.yml)."
+
+  name-a-scene: "{prefix} <#ff5c5c>Which scene? <#9aa0a6>/cutscene list"
+  no-such-scene: "{prefix} <#ff5c5c>There is no scene called <#ffd23f>{scene}</#ffd23f>."
+  bad-id: "{prefix} <#ff5c5c>A scene id is up to 48 lower-case letters, digits, _ and -, like <#ffd23f>intro</#ffd23f>."
+  scene-exists: "{prefix} <#ff5c5c>There is already a scene called <#ffd23f>{scene}</#ffd23f>. <#9aa0a6>/cutscene resize {scene} moves it."
+  created: "{prefix} <#e8eaed>Created <#ffd23f>{scene}</#ffd23f> in a {x} x {y} x {z} area. <click:run_command:'/cutscene edit {scene}'><#3670f8><u>Open the editor</u></#3670f8></click>"
+  write-failed: "{prefix} <#ff5c5c>Could not write the scene: {reason}"
+  deleted: "{prefix} <#e8eaed>Deleted <#ffd23f>{scene}</#ffd23f>."
+  resized: "{prefix} <#e8eaed><#ffd23f>{scene}</#ffd23f> now plays in your selection. Everything in it is placed from the area's corner, so it moved with it."
+  list-empty: "{prefix} <#e8eaed>No scenes yet. <#9aa0a6>/cutscene wand, select an area, /cutscene create <id>"
+  list-header: "{prefix} <#e8eaed>{count} scene(s):"
+  list-line: "<#9aa0a6> <click:suggest_command:'/cutscene play {scene}'><#ffd23f>{scene}</#ffd23f></click> <#e8eaed>{name}</#e8eaed> <#5f6368>{seconds}s, {world}"
+  info-header: "{prefix} <#ffd23f>{scene}</#ffd23f> <#e8eaed>{name}"
+  info-area: "<#9aa0a6> Area: <#e8eaed>{world} {min} to {max}</#e8eaed> ({size})"
+  info-contents: "<#9aa0a6> {seconds}s, {actors} actor(s), {cameras} camera(s), {shots} shot(s). Markers: <#e8eaed>{markers}"
+  info-settings: "<#9aa0a6> Skip: <#e8eaed>{skip}</#e8eaed>, at the end: <#e8eaed>{end}</#e8eaed>, triggers: <#e8eaed>{triggers}"
+  other-world: "{prefix} <#ff5c5c>That scene is in {world}; go there to see its area."
+  area-shown: "{prefix} <#e8eaed>Showing the area of <#ffd23f>{scene}</#ffd23f> for ten seconds."
+
+  edit-disabled: "{prefix} <#ff5c5c>The editor is turned off on this server (edit.enabled in config.yml)."
+  no-world: "{prefix} <#ff5c5c>That scene plays in {world}, which is not loaded."
+  edit-opening: "{prefix} <#e8eaed>Capturing <#ffd23f>{scene}</#ffd23f>'s area and opening the editor..."
+  edit-link: "{prefix} <#e8eaed>Edit <#ffd23f>{scene}</#ffd23f>:"
+  edit-link-button: "<#3670f8><u>open the editor</u></#3670f8>"
+  edit-link-note: "<#5f6368> The link works once and lasts three hours. Send to server saves the scene here; Play on server plays it for you without saving."
+  edit-uploaded: "{prefix} <#9aa0a6>The area, the catalogue and the packs for <#ffd23f>{scene}</#ffd23f> are uploaded."
+  edit-failed: "{prefix} <#ff5c5c>Could not open the editor: {reason}"
+  edit-expired: "{prefix} <#9aa0a6>The edit session for <#ffd23f>{scene}</#ffd23f> has ended."
+  edit-scene-gone: "{prefix} <#ff5c5c>The editor sent <#ffd23f>{scene}</#ffd23f>, which was deleted here meanwhile. Nothing was written."
+  edit-refused: "{prefix} <#ff5c5c>The editor sent <#ffd23f>{scene}</#ffd23f> and it was refused: {reason}"
+  edit-saved: "{prefix} <#e8eaed>Saved <#ffd23f>{scene}</#ffd23f> from the editor. <click:run_command:'/cutscene play {scene}'><#3670f8><u>Play it</u></#3670f8></click>"
+  edit-area-kept: "{prefix} <#9aa0a6>The editor tried to move the area; it stays where it was. Use /cutscene resize {scene}."
+  edit-new-command: "{prefix} <#ffd23f>The scene now also runs, as the console:</#ffd23f> <#e8eaed>{command}"
+  edit-none-open: "{prefix} <#9aa0a6>You have no editor open."
+  edit-closed: "{prefix} <#e8eaed>Closed {count} edit session(s)."
+
+  playing: "{prefix} <#e8eaed>Playing <#ffd23f>{scene}</#ffd23f> for {count} player(s)."
+  play-failed: "{prefix} <#ff5c5c>Could not play <#ffd23f>{scene}</#ffd23f> (its world is not loaded, or another plugin stopped it)."
+  play-state-failed: "{prefix} <#ff5c5c>The scene could not save where you were, so it did not start for you."
+  no-such-player: "{prefix} <#ff5c5c>Nobody called {player} is online."
+  bad-radius: "{prefix} <#ff5c5c>{value} is not radius:<number>."
+  nobody-to-play-for: "{prefix} <#ff5c5c>Nobody to play it for."
+  skip-hint: "{prefix} <#9aa0a6>Hold sneak to skip."
+  preview-start: "{prefix} <#9aa0a6>Playing <#ffd23f>{scene}</#ffd23f> as it is in the editor (not saved)."
+  preview-command-skipped: "{prefix} <#9aa0a6>Not run in a preview (it is not in the saved scene): <#e8eaed>/{command}"
+  skipped: "{prefix} <#9aa0a6>Skipped."
+  stranded-restored: "{prefix} <#9aa0a6>The server stopped while you watched a scene; you are back where you were."
+  stopped-all: "{prefix} <#e8eaed>Stopped {count} scene(s)."
+  stopped-other: "{prefix} <#e8eaed>{player} is out of their scene."
+  not-watching-other: "{prefix} <#9aa0a6>{player} is not watching a scene."
+  not-watching: "{prefix} <#9aa0a6>You are not watching a scene."
+  cannot-skip: "{prefix} <#ff5c5c>This scene cannot be skipped."
+  name-a-marker: "{prefix} <#ff5c5c>Which marker?"
+  no-such-marker: "{prefix} <#ff5c5c>This scene has no marker called {marker}."
+  reloaded: "{prefix} <#e8eaed>Reloaded: {scenes} scene(s)."
+
+  update: "{prefix} <#e8eaed>RPE Cutscenes <#ffd23f>{latest}</#ffd23f> is out (this server has {running})."
+  update-link: "<#3670f8><u>Get it</u></#3670f8>"

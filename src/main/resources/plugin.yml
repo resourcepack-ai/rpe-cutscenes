@@ -1,0 +1,107 @@
+name: RPECutscenes
+main: ai.resourcepack.addons.cutscenes.CutscenesPlugin
+version: ${version}
+api-version: '1.21'
+description: Cutscenes for RP Engine - select an area, build the scene in a 3D editor in your browser, and play it for your players through its own cameras.
+author: ResourcePack AI
+# Hard, not soft: every person in a scene is an RP Engine puppet, every
+# model a bound RP Engine model.
+depend: [RPEngine]
+softdepend: [WorldEdit, FastAsyncWorldEdit]
+# Not on Folia yet: the code schedules the Folia way (plugin-common's Tasks),
+# but a run touches its viewers from the area's region thread, and that has
+# not been tried on a real Folia server.
+folia-supported: false
+
+commands:
+  cutscene:
+    description: Cutscenes - select an area, create a scene, open the editor, play it.
+    usage: /<command> [wand|pos1|pos2|create|delete|list|info|area|resize|edit|play|stop|skip|jump|reload]
+    aliases: [cs, cutscenes]
+    # No command-level permission: every subcommand checks its own node below,
+    # and skip and jump are for everybody watching a scene.
+
+# One node per subcommand. cutscenes.admin and cutscenes.player are parents:
+# they grant everything under them, and nothing checks them directly.
+permissions:
+  cutscenes.player:
+    description: What somebody watching a scene may do - skip it (when the scene allows) and jump to a marker (what a dialog's buttons run). A parent; nothing checks it.
+    default: true
+    children:
+      cutscenes.skip: true
+      cutscenes.jump: true
+  cutscenes.skip:
+    description: /cutscene skip - leave the scene you are watching, when it may be skipped.
+    default: true
+  cutscenes.jump:
+    description: /cutscene jump <marker> - move the scene you are watching to one of its markers.
+    default: true
+  cutscenes.admin:
+    description: Every staff node. A parent; nothing checks it.
+    default: op
+    children:
+      cutscenes.player: true
+      cutscenes.wand: true
+      cutscenes.pos1: true
+      cutscenes.pos2: true
+      cutscenes.create: true
+      cutscenes.delete: true
+      cutscenes.list: true
+      cutscenes.info: true
+      cutscenes.area: true
+      cutscenes.resize: true
+      cutscenes.edit: true
+      cutscenes.play: true
+      cutscenes.play.others: true
+      cutscenes.stop: true
+      cutscenes.stop.others: true
+      cutscenes.reload: true
+      cutscenes.update: true
+  cutscenes.wand:
+    description: /cutscene wand - the selection wand, and using it.
+    default: op
+  cutscenes.pos1:
+    description: /cutscene pos1 - the first corner at your feet.
+    default: op
+  cutscenes.pos2:
+    description: /cutscene pos2 - the second corner at your feet.
+    default: op
+  cutscenes.create:
+    description: /cutscene create <id> - a new scene in your selection.
+    default: op
+  cutscenes.delete:
+    description: /cutscene delete <id> - delete a scene's file.
+    default: op
+  cutscenes.list:
+    description: /cutscene list - every scene.
+    default: op
+  cutscenes.info:
+    description: /cutscene info <id> - what a scene holds.
+    default: op
+  cutscenes.area:
+    description: /cutscene area <id> - draw a scene's area in particles.
+    default: op
+  cutscenes.resize:
+    description: /cutscene resize <id> - move a scene's area to your selection.
+    default: op
+  cutscenes.edit:
+    description: /cutscene edit <id> - open Studio's cutscene editor on a scene, and /cutscene edit close. Whoever holds the link can change the scene, including the console commands it runs.
+    default: op
+  cutscenes.play:
+    description: /cutscene play <id> - play a scene for yourself.
+    default: op
+  cutscenes.play.others:
+    description: /cutscene play <id> <players|@a|radius:N> - play a scene for other players.
+    default: op
+  cutscenes.stop:
+    description: /cutscene stop - stop the scene you are watching (also skips a scene that may not be skipped).
+    default: op
+  cutscenes.stop.others:
+    description: /cutscene stop <player|all> - take somebody else out of their scene, or stop every scene.
+    default: op
+  cutscenes.reload:
+    description: /cutscene reload - re-read config.yml and every scene file.
+    default: op
+  cutscenes.update:
+    description: Be told when a newer RPE Cutscenes is out.
+    default: op
