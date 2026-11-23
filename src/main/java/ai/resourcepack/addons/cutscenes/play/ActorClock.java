@@ -22,8 +22,12 @@ import java.util.Objects;
  *       length divided by its speed, in ticks. Its time is
  *       {@code (t - start) / 20 * speed} seconds, wrapped when it loops,
  *       clamped when it does not.</li>
- *   <li>No such clip, and gait not {@code none}: the gait emote for its path
- *       speed, on one continuous clock, {@code t / 20} wrapped by its length.</li>
+ *   <li>No such clip, and moving at walking speed or faster with gait not
+ *       {@code none}: the gait emote for its path speed, on one continuous clock,
+ *       {@link Sampler#strideSeconds} wrapped by its length (plain {@code t / 20}
+ *       unless it matches its stride).</li>
+ *   <li>Standing (or gait {@code none}): its {@code base} emote, else its
+ *       stance's, else (gait not {@code none}) the idle, on {@code t / 20}.</li>
  *   <li>Animation and state clips last 40 ticks by default, swing and hurt 10;
  *       hold, ride, name and glow last until a later clip of the same kind
  *       (hold: of the same hand) or the end. A hold with no item empties the
@@ -111,16 +115,35 @@ public final class ActorClock {
         return c.id == null ? null : lengths.emote(c.id);
     }
 
-    /** What a figure shows at {@code t}: its clip, else its gait, else nothing (null). */
+    /** The emote a figure rests in when it stands with no clip: its base loop, else its stance's, else null. */
+    public static String restEmote(Actor actor) {
+        if (actor.base != null && !actor.base.isBlank()) return actor.base;
+        return Gait.stanceEmote(actor.stance);
+    }
+
+    /** What a figure shows at {@code t}: its clip, else its gait or rest, else nothing (null). */
     public static Showing figureAt(Actor actor, double t, Lengths lengths) {
         Showing clip = clipAt(actor, t, lengths);
         if (clip != null) return clip;
-        if ("none".equals(actor.gait)) return null;
-        double speed = Sampler.pathSpeed(actor.path, t, actor.smooth);
-        String emote = Gait.emoteFor(speed);
+        boolean gait = !"none".equals(actor.gait);
+        double speed = gait ? Sampler.pathSpeed(actor.path, t, actor.smooth) : 0;
+        String rest = restEmote(actor);
+        String emote;
+        double seconds;
+        if (gait && speed >= Gait.WALK) {
+            emote = Gait.emoteFor(speed);
+            seconds = Sampler.strideSeconds(actor, t);
+        } else if (rest != null) {
+            emote = rest;
+            seconds = t / 20.0;
+        } else if (gait) {
+            emote = Gait.IDLE_EMOTE;
+            seconds = t / 20.0;
+        } else {
+            return null;
+        }
         Length own = lengths.emote(emote);
         double len = own == null ? 0 : own.seconds();
-        double seconds = t / 20.0;
         if (len > 0) seconds = seconds % len;
         return new Showing(null, emote, seconds, 1, true, 0);
     }

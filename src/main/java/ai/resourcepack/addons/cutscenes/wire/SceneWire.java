@@ -98,7 +98,7 @@ public final class SceneWire {
         public String variant;
         public boolean onFire;
         public boolean invisible;
-        public boolean silent;
+        public boolean sounds;
         public String nameVisible;
         public String viewerFallback;
         public boolean viewerItems;

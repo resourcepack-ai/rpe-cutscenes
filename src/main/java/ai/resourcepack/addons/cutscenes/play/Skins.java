@@ -57,7 +57,9 @@ public final class Skins {
     public void prepare(SceneWire.Scene scene) {
         if (!puppets().available() || scene.actors == null) return;
         for (SceneWire.Actor a : scene.actors) {
-            if (a == null || !"npc".equals(a.kind) || a.skin == null) continue;
+            // An NPC's skin, and a Viewer's stand-in for when nobody fills its slot.
+            boolean wears = a != null && ("npc".equals(a.kind) || ("viewer".equals(a.kind) && "stand_in".equals(a.viewerFallback)));
+            if (!wears || a.skin == null) continue;
             String slot = scene.id + "/" + a.id;
             if (a.skin.png != null && !a.skin.png.isBlank()) {
                 try {

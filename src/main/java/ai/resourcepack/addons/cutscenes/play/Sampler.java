@@ -11,8 +11,11 @@ import ai.resourcepack.addons.cutscenes.wire.SceneWire.Shot;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire.Zoom;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.ToIntFunction;
 
 /**
@@ -212,6 +215,41 @@ public final class Sampler {
         double dz = after.pos()[2] - before.pos()[2];
         if (Math.hypot(dx, dz) * 10 < FACE_PATH_MIN_SPEED) return pose;
         return new Pose(pose.pos(), lookAngles(dx, 0, dz).yaw(), pose.pitch());
+    }
+
+    /**
+     * How fast a gait cycle plays at a path speed, for an actor with
+     * {@code strideMatch}: the speed over the cycle's nominal, clamped. 1 while
+     * it idles. The rule is {@link Gait#strideRate}'s.
+     */
+    public static double strideRate(double speed) {
+        return Gait.strideRate(speed);
+    }
+
+    /** A path's gait clock at each whole tick so far, per path list (identity). */
+    private static final Map<List<Key>, double[]> STRIDE_CLOCKS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * Seconds into a figure's gait loop at {@code t}: {@code t / 20}, or with
+     * {@code strideMatch} the sum over every tick before it of strideRate at
+     * that tick's path speed, over 20, so a cycle slows and quickens with its
+     * feet and never jumps.
+     */
+    public static double strideSeconds(Actor actor, double t) {
+        if (!actor.strideMatch || t <= 0 || actor.path == null) return t / 20;
+        int whole = (int) Math.floor(t);
+        double[] at = STRIDE_CLOCKS.get(actor.path);
+        int have = at == null ? 0 : at.length;
+        if (have <= whole) {
+            double[] grown = new double[Math.max(whole + 1, have * 2)];
+            if (at != null) System.arraycopy(at, 0, grown, 0, have);
+            for (int tick = Math.max(1, have); tick < grown.length; tick++) {
+                grown[tick] = grown[tick - 1] + strideRate(pathSpeed(actor.path, tick - 1, actor.smooth)) / 20;
+            }
+            at = grown;
+            STRIDE_CLOCKS.put(actor.path, at);
+        }
+        return at[whole] + (t - whole) * strideRate(pathSpeed(actor.path, whole, actor.smooth)) / 20;
     }
 
     /** The latest entry at or before {@code t} in a list keyed by tick. */

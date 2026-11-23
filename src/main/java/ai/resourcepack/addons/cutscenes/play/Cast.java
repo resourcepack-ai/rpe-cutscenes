@@ -3,6 +3,7 @@ package ai.resourcepack.addons.cutscenes.play;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.text.Text;
 import ai.resourcepack.addons.cutscenes.util.Looks;
+import ai.resourcepack.addons.cutscenes.util.MobLooks;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire.Actor;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire.Clip;
@@ -21,11 +22,15 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Ageable;
+import org.bukkit.entity.Breedable;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Fox;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Sittable;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
@@ -172,6 +177,8 @@ final class Cast {
         private Clip offHand;
         private String name;
         private boolean firstName = true;
+        /** The player whose body a viewer actor is, for viewerItems; null for an NPC or a stand-in. */
+        private Player viewer;
 
         Figure(Context ctx, Actor actor) {
             super(ctx, actor);
@@ -190,17 +197,24 @@ final class Cast {
                 return false;
             }
             String skin;
+            viewer = null;
             if ("viewer".equals(actor.kind)) {
                 Player who = ctx.viewerInSlot(actor.slot == null ? 0 : actor.slot);
-                if (who == null) return false; // a slot nobody fills: watched without a body
-                skin = engine.puppets().skinOf(who.getUniqueId());
+                if (who != null) {
+                    skin = engine.puppets().skinOf(who.getUniqueId());
+                    viewer = who;
+                } else if ("stand_in".equals(actor.viewerFallback)) {
+                    skin = ctx.plugin().skins().keyFor(ctx.scene(), actor); // played by a stand-in
+                } else {
+                    return false; // a slot nobody fills: watched without a body
+                }
             } else {
                 skin = ctx.plugin().skins().keyFor(ctx.scene(), actor);
             }
             List<Player> audience = ctx.audience(actor);
             PuppetOptions.Builder b = PuppetOptions.builder().skin(skin).audience(audience);
             if (actor.skin != null && actor.skin.slim) b.slim(true);
-            String tag = ActorClock.nameAt(actor, 0);
+            String tag = nameShown(actor, 0);
             if (tag != null) b.name(Text.colour(tag));
             Optional<Puppet> made = engine.puppets().spawn(at, b.build());
             if (made.isEmpty()) return false;
@@ -220,6 +234,7 @@ final class Cast {
             ActorClock.Showing now = ActorClock.figureAt(actor, t, ctx.lengths());
             boolean change = fresh || (now == null ? showing != null : !now.sameAs(showing));
             if (change) play(now);
+            else if (now != null && now.gait() && actor.strideMatch) puppet.seek(now.seconds()); // the cycle keeps pace with its feet
             showing = now;
 
             Sampler.Angles look = Sampler.headLook(ctx.scene(), actor, t);
@@ -233,16 +248,16 @@ final class Cast {
 
             Clip main = ActorClock.latestOf(actor, "hold", "main", t);
             if (fresh || main != mainHand) {
-                puppet.hold(false, held(main));
+                puppet.hold(false, main != null ? held(main) : standing(false));
                 mainHand = main;
             }
             Clip off = ActorClock.latestOf(actor, "hold", "off", t);
             if (fresh || off != offHand) {
-                puppet.hold(true, held(off));
+                puppet.hold(true, off != null ? held(off) : standing(true));
                 offHand = off;
             }
 
-            String n = ActorClock.nameAt(actor, t);
+            String n = nameShown(actor, t);
             if (firstName || !Objects.equals(n, name)) {
                 puppet.name(n == null ? null : Text.colour(n));
                 name = n;
@@ -275,6 +290,15 @@ final class Cast {
             return Looks.stack(engine, c.id).orElse(null);
         }
 
+        /** What a hand holds with no hold clip: the viewer's own item (viewerItems), else its equipment's. */
+        private ItemStack standing(boolean off) {
+            if (actor.viewerItems && viewer != null && viewer.isOnline()) {
+                ItemStack own = off ? viewer.getInventory().getItemInOffHand() : viewer.getInventory().getItemInMainHand();
+                if (!own.getType().isAir()) return own.clone();
+            }
+            return equipped(engine, actor, off ? "offHand" : "mainHand");
+        }
+
         private static boolean differs(Float a, Float b) {
             if (a == null || b == null) return a != b;
             return Math.abs(a - b) > 0.05f;
@@ -297,6 +321,28 @@ final class Cast {
         Location location() {
             return spawned() ? puppet.location() : null;
         }
+    }
+
+    /** The name over an actor at {@code t}, or null when it has none or it is never shown. */
+    static String nameShown(Actor actor, double t) {
+        return "never".equals(actor.nameVisible) ? null : ActorClock.nameAt(actor, t);
+    }
+
+    /** One slot of an actor's equipment as an item, or null. */
+    static ItemStack equipped(RPEnginePlugin engine, Actor actor, String slot) {
+        SceneWire.Equipment e = actor.equipment;
+        if (e == null) return null;
+        String id = switch (slot) {
+            case "head" -> e.head;
+            case "chest" -> e.chest;
+            case "legs" -> e.legs;
+            case "feet" -> e.feet;
+            case "mainHand" -> e.mainHand;
+            case "offHand" -> e.offHand;
+            default -> null;
+        };
+        if (id == null || id.isBlank()) return null;
+        return Looks.stack(engine, id.trim()).orElse(null);
     }
 
     /** A pose clip's keyframes as RP Engine's: the same shape, the engine's class. */
@@ -450,7 +496,9 @@ final class Cast {
         }
 
         private String animationName(Clip a) {
-            if (a == null || a.id == null || a.id.isEmpty()) return null;
+            // Nothing playing: the actor's base loop, if it has one.
+            if (a == null) return actor.base == null || actor.base.isBlank() ? null : actor.base;
+            if (a.id == null || a.id.isEmpty()) return null;
             if ("state".equals(a.kind) && mob != null) {
                 try {
                     return mob.animations().get(MobState.valueOf(a.id.toUpperCase(Locale.ROOT)));
@@ -489,6 +537,7 @@ final class Cast {
         private Clip offHand;
         private String name;
         private Boolean glowing;
+        private Boolean resting;
 
         Vanilla(Context ctx, Actor actor) {
             super(ctx, actor);
@@ -513,17 +562,25 @@ final class Cast {
             entity = at.getWorld().spawn(at, cls, e -> {
                 e.setPersistent(false);
                 e.addScoreboardTag(Stage.TAG);
-                e.setSilent(true);
+                e.setSilent(!actor.sounds);
                 e.setInvulnerable(true);
                 e.setGravity(false);
                 if (audience != null) e.setVisibleByDefault(false);
+                if (actor.onFire) e.setVisualFire(true);
                 if (e instanceof LivingEntity living) {
                     living.setAI(false);
                     living.setRemoveWhenFarAway(false);
                     living.setCollidable(false);
                     living.setCanPickupItems(false);
+                    if (actor.invisible) living.setInvisible(true);
+                    wear(living);
                 }
                 if (e instanceof Mob m) m.setTarget(null);
+                if (actor.baby && e instanceof Ageable a) {
+                    a.setBaby();
+                    if (e instanceof Breedable b) b.setAgeLock(true);
+                }
+                MobLooks.apply(e, actor.variant, ctx.plugin().getLogger(), actor.id);
             });
             if (audience != null) {
                 for (Player p : audience) p.showEntity(ctx.plugin(), entity);
@@ -532,7 +589,18 @@ final class Cast {
             offHand = null;
             name = null;
             glowing = null;
+            resting = null;
             return true;
+        }
+
+        /** Its armour slots from the scene's equipment (hands are set each tick, under hold clips). */
+        private void wear(LivingEntity living) {
+            EntityEquipment eq = living.getEquipment();
+            if (eq == null || actor.equipment == null) return;
+            eq.setHelmet(equipped(engine, actor, "head"));
+            eq.setChestplate(equipped(engine, actor, "chest"));
+            eq.setLeggings(equipped(engine, actor, "legs"));
+            eq.setBoots(equipped(engine, actor, "feet"));
         }
 
         @Override
@@ -555,20 +623,33 @@ final class Cast {
                 EntityEquipment eq = living.getEquipment();
                 Clip main = ActorClock.latestOf(actor, "hold", "main", t);
                 if (fresh || main != mainHand) {
-                    eq.setItemInMainHand(held(main));
+                    eq.setItemInMainHand(main != null ? held(main) : equipped(engine, actor, "mainHand"));
                     mainHand = main;
                 }
                 Clip off = ActorClock.latestOf(actor, "hold", "off", t);
                 if (fresh || off != offHand) {
-                    eq.setItemInOffHand(held(off));
+                    eq.setItemInOffHand(off != null ? held(off) : equipped(engine, actor, "offHand"));
                     offHand = off;
                 }
             }
             String n = ActorClock.nameAt(actor, t);
             if (fresh || !Objects.equals(n, name)) {
                 entity.setCustomName(n == null ? null : Text.colour(n));
-                entity.setCustomNameVisible(n != null);
+                entity.setCustomNameVisible(n != null && !"never".equals(actor.nameVisible));
                 name = n;
+            }
+            // A stance holds while it stands still: a sitting wolf stands to walk.
+            if (actor.stance != null) {
+                boolean still = Sampler.pathSpeed(actor.path, t, actor.smooth) < Gait.WALK;
+                if (resting == null || resting != still) {
+                    if (entity instanceof Fox f) {
+                        f.setSitting(still && "sit".equals(actor.stance));
+                        f.setSleeping(still && "sleep".equals(actor.stance));
+                    } else if (entity instanceof Sittable s) {
+                        s.setSitting(still && "sit".equals(actor.stance));
+                    }
+                    resting = still;
+                }
             }
             boolean on = ActorClock.latestOf(actor, "glow", null, t) != null;
             if (glowing == null || glowing != on) {

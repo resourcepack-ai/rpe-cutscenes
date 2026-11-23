@@ -87,6 +87,13 @@ class SamplerTest {
                 assertNotNull(cam, "no camera " + str(in, "camera"));
                 pose(expect, Sampler.cameraPose(scene, cam, t));
             }
+            case "strideRate" -> number(expect, Sampler.strideRate(in.get("speed").getAsDouble()));
+            case "stride" -> {
+                SceneWire.Scene scene = GSON.fromJson(in.get("scene"), SceneWire.Scene.class);
+                SceneWire.Actor actor = Sampler.actor(scene, str(in, "actor"));
+                assertNotNull(actor, "no actor " + str(in, "actor"));
+                number(expect, Sampler.strideSeconds(actor, t));
+            }
             case "livePose" -> {
                 SceneWire.Scene scene = GSON.fromJson(in.get("scene"), SceneWire.Scene.class);
                 pose(expect, Sampler.livePose(scene, t));

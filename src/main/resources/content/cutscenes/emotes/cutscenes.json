@@ -2711,6 +2711,541 @@
    }
   }
  },
+ "cutscenes_sneak": {
+  "length": 2.0,
+  "loop": true,
+  "animators": {
+   "rightLeg": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       34,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       35,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       34,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "leftLeg": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       30,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       31,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       30,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "rightShin": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       -16,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       -17,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -16,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "leftShin": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       -12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       -13,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "rightArm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       6,
+       0,
+       6
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       7,
+       0,
+       6
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       6,
+       0,
+       6
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "leftArm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       6,
+       0,
+       -6
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       7,
+       0,
+       -6
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       6,
+       0,
+       -6
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "rightForearm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       13,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "leftForearm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       13,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       12,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "head": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       22,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 1.0,
+      "value": [
+       21,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       22,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   }
+  },
+  "root": {
+   "rotation": [
+    {
+     "time": 0.0,
+     "value": [
+      -28,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 1.0,
+     "value": [
+      -28,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 2.0,
+     "value": [
+      -28,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    }
+   ],
+   "position": [
+    {
+     "time": 0.0,
+     "value": [
+      0,
+      -3,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 1.0,
+     "value": [
+      0,
+      -3,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 2.0,
+     "value": [
+      0,
+      -3,
+      0
+     ],
+     "interpolation": "smooth"
+    }
+   ]
+  }
+ },
+ "cutscenes_sleep": {
+  "length": 4.0,
+  "loop": true,
+  "animators": {
+   "body": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       0,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -1,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 4.0,
+      "value": [
+       0,
+       0,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "rightArm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       0,
+       0,
+       3
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -1,
+       0,
+       3
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 4.0,
+      "value": [
+       0,
+       0,
+       3
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "leftArm": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       0,
+       0,
+       -3
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -1,
+       0,
+       -3
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 4.0,
+      "value": [
+       0,
+       0,
+       -3
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   },
+   "head": {
+    "rotation": [
+     {
+      "time": 0.0,
+      "value": [
+       0,
+       6,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 2.0,
+      "value": [
+       -1,
+       6,
+       0
+      ],
+      "interpolation": "smooth"
+     },
+     {
+      "time": 4.0,
+      "value": [
+       0,
+       6,
+       0
+      ],
+      "interpolation": "smooth"
+     }
+    ]
+   }
+  },
+  "root": {
+   "rotation": [
+    {
+     "time": 0.0,
+     "value": [
+      90,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 2.0,
+     "value": [
+      90,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 4.0,
+     "value": [
+      90,
+      0,
+      0
+     ],
+     "interpolation": "smooth"
+    }
+   ],
+   "position": [
+    {
+     "time": 0.0,
+     "value": [
+      0,
+      -10,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 2.0,
+     "value": [
+      0,
+      -10,
+      0
+     ],
+     "interpolation": "smooth"
+    },
+    {
+     "time": 4.0,
+     "value": [
+      0,
+      -10,
+      0
+     ],
+     "interpolation": "smooth"
+    }
+   ]
+  }
+ },
  "cutscenes_point": {
   "length": 1.5,
   "loop": false,
