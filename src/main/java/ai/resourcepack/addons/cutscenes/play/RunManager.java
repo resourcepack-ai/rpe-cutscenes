@@ -78,7 +78,26 @@ public final class RunManager implements Cutscenes, Listener {
     public Optional<CutsceneRun> play(String id, Collection<? extends Player> viewers) {
         Optional<Scenes.Entry> entry = plugin.scenes().get(id);
         if (entry.isEmpty()) return Optional.empty();
-        return start(entry.get().scene(), viewers, false, null).map(r -> r);
+        return start(entry.get().scene(), viewers, null, false, null).map(r -> r);
+    }
+
+    @Override
+    public Optional<CutsceneRun> play(String id, Collection<? extends Player> viewers, Location at) {
+        Optional<Scenes.Entry> entry = plugin.scenes().get(id);
+        if (entry.isEmpty()) return Optional.empty();
+        if (at != null && !Anchor.portable(entry.get().scene())) {
+            plugin.getLogger().warning("Scene " + id + " has no anchor, so it only plays in its own area.");
+            return Optional.empty();
+        }
+        return start(entry.get().scene(), viewers, at, false, null).map(r -> r);
+    }
+
+    /** The scene after another: at the same place when both were played away from home and it can be, else at home. */
+    Optional<Run> playNext(String id, Collection<? extends Player> viewers, Location at) {
+        Optional<Scenes.Entry> entry = plugin.scenes().get(id);
+        if (entry.isEmpty()) return Optional.empty();
+        Location where = at != null && Anchor.portable(entry.get().scene()) ? at : null;
+        return start(entry.get().scene(), viewers, where, false, null);
     }
 
     @Override
@@ -97,11 +116,11 @@ public final class RunManager implements Cutscenes, Listener {
 
     /** Play on server from the editor: an unsaved scene, for the player who opened it. */
     public void preview(Player opener, SceneWire.Scene scene, Set<String> allowedCommands) {
-        start(scene, List.of(opener), true, allowedCommands);
+        start(scene, List.of(opener), null, true, allowedCommands);
     }
 
-    private Optional<Run> start(SceneWire.Scene scene, Collection<? extends Player> who, boolean preview, Set<String> allowed) {
-        World world = scene.area == null ? null : Bukkit.getWorld(scene.area.world);
+    private Optional<Run> start(SceneWire.Scene scene, Collection<? extends Player> who, Location at, boolean preview, Set<String> allowed) {
+        World world = at != null ? at.getWorld() : scene.area == null ? null : Bukkit.getWorld(scene.area.world);
         if (world == null) {
             plugin.getLogger().warning("Scene " + scene.id + " plays in " + (scene.area == null ? "no world" : scene.area.world)
                     + ", which is not loaded.");
@@ -119,7 +138,7 @@ public final class RunManager implements Cutscenes, Listener {
             Run old = byViewer.get(p.getUniqueId());
             if (old != null) old.leave(p, CutsceneEndEvent.Cause.STOPPED);
         }
-        Run run = new Run(plugin, this, scene, world, preview, allowed);
+        Run run = new Run(plugin, this, scene, world, at, preview, allowed);
         if (!run.start(viewers)) return Optional.empty();
         runs.add(run);
         for (Player p : run.viewers()) byViewer.put(p.getUniqueId(), run);
@@ -148,12 +167,11 @@ public final class RunManager implements Cutscenes, Listener {
         return true;
     }
 
-    /** A viewer skips: they leave, and the run ends if they were the last. */
+    /** A viewer skips: as the scene's skipMode says (they leave, it ends for all, or it is their vote). */
     public boolean skip(Player p) {
         Run r = byViewer.get(p.getUniqueId());
         if (r == null) return false;
-        r.leave(p, CutsceneEndEvent.Cause.SKIPPED);
-        return true;
+        return r.requestSkip(p);
     }
 
     // ------------------------------------------------------------------ keeping viewers in

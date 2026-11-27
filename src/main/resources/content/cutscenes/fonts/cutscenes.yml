@@ -10,6 +10,13 @@ black:
   height: 256
   ascent: 125
 
+# The same picture in white, for a fade or a flash in a colour: the title's
+# text colour tints it.
+white:
+  file: cutscenes_white
+  height: 256
+  ascent: 125
+
 # The top letterbox bar: the TITLE of a boss bar, whose text the game puts at
 # the very top of the screen. It hangs from 14 GUI pixels above the screen
 # edge to 34 below it, and is 3072 wide.

@@ -7,7 +7,7 @@ author: ResourcePack AI
 # Hard, not soft: every person in a scene is an RP Engine puppet, every
 # model a bound RP Engine model.
 depend: [RPEngine]
-softdepend: [WorldEdit, FastAsyncWorldEdit]
+softdepend: [WorldEdit, FastAsyncWorldEdit, PlaceholderAPI, Citizens, MythicMobs]
 # Not on Folia yet: the code schedules the Folia way (plugin-common's Tasks),
 # but a run touches its viewers from the area's region thread, and that has
 # not been tried on a real Folia server.
@@ -16,7 +16,7 @@ folia-supported: false
 commands:
   cutscene:
     description: Cutscenes - select an area, create a scene, open the editor, play it.
-    usage: /<command> [wand|pos1|pos2|create|delete|list|info|area|resize|edit|play|stop|skip|jump|reload]
+    usage: /<command> [wand|pos1|pos2|create|delete|list|info|area|resize|edit|play|stop|skip|jump|record|stats|reload]
     aliases: [cs, cutscenes]
     # No command-level permission: every subcommand checks its own node below,
     # and skip and jump are for everybody watching a scene.
@@ -53,6 +53,10 @@ permissions:
       cutscenes.edit: true
       cutscenes.play: true
       cutscenes.play.others: true
+      cutscenes.play.at: true
+      cutscenes.record: true
+      cutscenes.stats: true
+      cutscenes.stats.reset: true
       cutscenes.stop: true
       cutscenes.stop.others: true
       cutscenes.reload: true
@@ -92,6 +96,18 @@ permissions:
     default: op
   cutscenes.play.others:
     description: /cutscene play <id> <players|@a|radius:N> - play a scene for other players.
+    default: op
+  cutscenes.play.at:
+    description: /cutscene play <id> at:here|at:<player>|at:x,y,z - play a portable scene (one with an anchor) somewhere other than its own area.
+    default: op
+  cutscenes.record:
+    description: /cutscene record - act an actor's or a camera's part out in game and keep it in the scene.
+    default: op
+  cutscenes.stats:
+    description: /cutscene stats <id> - how a scene has been watched (finished, skipped, and when).
+    default: op
+  cutscenes.stats.reset:
+    description: /cutscene stats <id> reset - forget a scene's watch counts.
     default: op
   cutscenes.stop:
     description: /cutscene stop - stop the scene you are watching (also skips a scene that may not be skipped).

@@ -1,5 +1,5 @@
 """Writes RPE Cutscenes' own content: the emotes (gait cycles and gestures) and the
-black PNGs the fade and letterbox glyphs are cut from.
+black and white PNGs the fade, flash and letterbox glyphs are cut from.
 
     python tools/make_content.py src/main/resources/content/cutscenes/emotes/cutscenes.json         src/main/resources/content/cutscenes/assets/textures/font
 
@@ -176,9 +176,10 @@ with open(OUT, "w", newline="\n") as f:
     json.dump(E, f, indent=1)
     f.write("\n")
 
-# Solid black PNGs for the fade and letterbox glyphs.
-def png(path, w, h):
-    raw = b"".join(b"\x00" + b"\x00\x00\x00\xff" * w for _ in range(h))
+# Solid PNGs for the fade and letterbox glyphs: black, and white for a fade or
+# a flash in a colour (a title's text colour tints a white glyph to it).
+def png(path, w, h, pixel=b"\x00\x00\x00\xff"):
+    raw = b"".join(b"\x00" + pixel * w for _ in range(h))
     def chunk(t, d):
         c = struct.pack(">I", len(d)) + t + d
         return c + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
@@ -191,4 +192,5 @@ fontdir = sys.argv[2]
 os.makedirs(fontdir, exist_ok=True)
 png(os.path.join(fontdir, "cutscenes_black.png"), 64, 16)
 png(os.path.join(fontdir, "cutscenes_bar.png"), 1024, 16)
+png(os.path.join(fontdir, "cutscenes_white.png"), 64, 16, b"\xff\xff\xff\xff")
 print("ok", len(E))

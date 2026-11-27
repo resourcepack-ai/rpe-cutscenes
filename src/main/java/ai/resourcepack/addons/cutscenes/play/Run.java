@@ -5,6 +5,7 @@ import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
 import ai.resourcepack.addons.cutscenes.api.CutsceneEvent;
 import ai.resourcepack.addons.cutscenes.api.CutsceneMarkerEvent;
 import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
+import ai.resourcepack.addons.cutscenes.text.Placeholders;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire.Actor;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire.Camera;
@@ -23,11 +24,19 @@ import ai.resourcepack.engine.api.VfxOptions;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.Registry;
 import org.bukkit.SoundCategory;
 import org.bukkit.WeatherType;
 import org.bukkit.World;
+import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Openable;
+import org.bukkit.block.data.type.Door;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
@@ -70,7 +79,10 @@ public final class Run implements CutsceneRun, Cast.Context {
     private final RunManager manager;
     private final SceneWire.Scene scene;
     private final World world;
-    private final int[] origin;
+    /** Where the scene's positions land: its own area, or (portable) wherever it was played. */
+    private final Anchor anchor;
+    /** The place a portable scene was played at; null at home. A chained portable scene plays here too. */
+    private final Location playedAt;
     private final boolean preview;
     /** Console commands a preview may run (the saved scene's); null for a saved scene, which runs all of its own. */
     private final Set<String> allowedCommands;
@@ -82,6 +94,12 @@ public final class Run implements CutsceneRun, Cast.Context {
     private final Map<String, Cast.Member> members = new LinkedHashMap<>();
     private final Map<String, ActorClock.Length> lengthCache = new HashMap<>();
     private final List<Location> blocks = new ArrayList<>();
+    /** What the viewers are shown at a block that an event changed, so a door toggles from what they see. */
+    private final Map<Location, BlockData> shown = new HashMap<>();
+    private final Debris debris = new Debris();
+    /** Viewers who asked to skip with /cutscene skip, under skipMode majority. */
+    private final Set<UUID> votes = new HashSet<>();
+    private int lastVoteCount;
     private final List<int[]> particleBursts = new ArrayList<>();
     private final List<SceneEvent> timedParticles = new ArrayList<>();
     private final List<ScreenItem> screenItems;
@@ -103,13 +121,16 @@ public final class Run implements CutsceneRun, Cast.Context {
     /** Set while this run moves a spectator itself, so the listener lets the change through. */
     boolean switching;
 
-    Run(CutscenesPlugin plugin, RunManager manager, SceneWire.Scene scene, World world, boolean preview, Set<String> allowedCommands) {
+    Run(CutscenesPlugin plugin, RunManager manager, SceneWire.Scene scene, World world, Location playedAt,
+        boolean preview, Set<String> allowedCommands) {
         this.plugin = plugin;
         this.engine = plugin.engine();
         this.manager = manager;
         this.scene = scene;
         this.world = world;
-        this.origin = scene.area.min.clone();
+        this.playedAt = playedAt == null ? null : playedAt.clone();
+        this.anchor = playedAt == null ? Anchor.home(scene.area.min)
+                : Anchor.at(scene.settings, playedAt.getX(), playedAt.getY(), playedAt.getZ(), playedAt.getYaw());
         this.preview = preview;
         this.allowedCommands = allowedCommands;
         this.screenItems = Sampler.ordered(scene.screen, s -> s.t);
@@ -177,7 +198,10 @@ public final class Run implements CutsceneRun, Cast.Context {
                 switching = false;
             }
             joinedAt.put(p.getUniqueId(), 0);
-            if (scene.settings != null && "sneak".equals(scene.settings.skip)) plugin.messages().send(p, "skip-hint");
+            if (!preview) plugin.stats().started(scene.id);
+            if (scene.settings != null && "sneak".equals(scene.settings.skip)) {
+                plugin.messages().send(p, viewers.size() > 1 && "majority".equals(scene.settings.skipMode) ? "skip-hint-vote" : "skip-hint");
+            }
             if (preview) plugin.messages().send(p, "preview-start", "scene", scene.id);
         }
         if (scene.settings != null && scene.settings.freezeTime && scene.settings.time != null) {
@@ -208,8 +232,9 @@ public final class Run implements CutsceneRun, Cast.Context {
     }
 
     private Location centre() {
+        int[] min = scene.area.min;
         int[] max = scene.area.max;
-        return new Location(world, (origin[0] + max[0] + 1) / 2.0, (origin[1] + max[1] + 1) / 2.0, (origin[2] + max[2] + 1) / 2.0);
+        return at(new double[]{(max[0] - min[0] + 1) / 2.0, (max[1] - min[1] + 1) / 2.0, (max[2] - min[2] + 1) / 2.0}, 0, 0);
     }
 
     // ------------------------------------------------------------------ the clock
@@ -250,6 +275,7 @@ public final class Run implements CutsceneRun, Cast.Context {
             }
             particles();
         }
+        debris.tick(tick);
         moveCameras(tick, jumped || processed < 0);
         attach();
         skips();
@@ -332,19 +358,83 @@ public final class Run implements CutsceneRun, Cast.Context {
         }
     }
 
+    /** {@code self}, {@code anyone} or {@code majority}: what one viewer's skip does. */
+    private String skipMode() {
+        String m = scene.settings == null ? null : scene.settings.skipMode;
+        return "anyone".equals(m) || "majority".equals(m) ? m : "self";
+    }
+
+    private boolean skippable() {
+        return scene.settings != null && "sneak".equals(scene.settings.skip);
+    }
+
     private void skips() {
-        if (scene.settings == null || !"sneak".equals(scene.settings.skip)) return;
+        if (!skippable()) return;
+        String mode = skipMode();
+        int holding = 0;
         for (Player p : List.copyOf(viewers)) {
             if (p.isSneaking()) {
                 int held = sneak.merge(p.getUniqueId(), 1, Integer::sum);
                 if (held >= 20) {
-                    leave(p, CutsceneEndEvent.Cause.SKIPPED);
-                    if (ended) return;
+                    if (mode.equals("self")) {
+                        leave(p, CutsceneEndEvent.Cause.SKIPPED);
+                        if (ended) return;
+                    } else if (mode.equals("anyone")) {
+                        end(CutsceneEndEvent.Cause.SKIPPED);
+                        return;
+                    } else {
+                        holding++;
+                    }
                 }
             } else {
                 sneak.remove(p.getUniqueId());
+                if (mode.equals("majority") && votes.contains(p.getUniqueId())) holding++;
             }
         }
+        if (mode.equals("majority")) countVotes(holding);
+    }
+
+    /** Majority: more than half the viewers holding sneak (or having typed /cutscene skip) ends it for all. */
+    private void countVotes(int wanting) {
+        int need = viewers.size() / 2 + 1;
+        if (wanting >= need) {
+            end(CutsceneEndEvent.Cause.SKIPPED);
+            return;
+        }
+        if (wanting != lastVoteCount) {
+            lastVoteCount = wanting;
+            if (wanting > 0) {
+                for (Player p : viewers) {
+                    plugin.messages().send(p, "skip-vote", "count", String.valueOf(wanting), "need", String.valueOf(need));
+                }
+            }
+        }
+    }
+
+    /**
+     * {@code /cutscene skip} from a viewer: under {@code self} they leave, under
+     * {@code anyone} it ends for everybody, under {@code majority} it is their
+     * vote, kept until the scene ends. False when the scene cannot be skipped.
+     */
+    public boolean requestSkip(Player p) {
+        if (!viewers.contains(p)) return false;
+        switch (skipMode()) {
+            case "anyone" -> end(CutsceneEndEvent.Cause.SKIPPED);
+            case "majority" -> {
+                if (viewers.size() <= 1) {
+                    leave(p, CutsceneEndEvent.Cause.SKIPPED);
+                } else {
+                    votes.add(p.getUniqueId());
+                    int wanting = 0;
+                    for (Player v : viewers) {
+                        if (votes.contains(v.getUniqueId()) || sneak.getOrDefault(v.getUniqueId(), 0) >= 20) wanting++;
+                    }
+                    countVotes(wanting);
+                }
+            }
+            default -> leave(p, CutsceneEndEvent.Cause.SKIPPED);
+        }
+        return true;
     }
 
     private boolean dialogDone() {
@@ -396,9 +486,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                     plugin.getLogger().warning("Scene " + scene.id + ": '" + e.value + "' is not block data.");
                     return;
                 }
-                Location block = at.getBlock().getLocation();
-                for (Player p : viewers) p.sendBlockChange(block, data);
-                blocks.add(block);
+                show(at.getBlock().getLocation(), data);
             }
             case "command" -> command(e.text);
             case "event" -> {
@@ -418,6 +506,14 @@ public final class Run implements CutsceneRun, Cast.Context {
                 for (Player p : viewers) p.setPlayerWeather(w);
                 weatherChanged = true;
             }
+            case "branch" -> branch(e);
+            case "effect" -> effect(e);
+            case "explosion" -> {
+                if (at != null) explosion(e, at);
+            }
+            case "open" -> {
+                if (at != null) open(e, at);
+            }
             default -> {
             }
         }
@@ -430,11 +526,169 @@ public final class Run implements CutsceneRun, Cast.Context {
             for (Player p : viewers) plugin.messages().send(p, "preview-command-skipped", "command", c);
             return;
         }
-        if (c.contains("{player}")) {
-            for (Player p : List.copyOf(viewers)) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("{player}", p.getName()));
+        if (c.contains("{player}") || c.indexOf('%') >= 0) {
+            for (Player p : List.copyOf(viewers)) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), Placeholders.fill(engine, p, c));
         } else {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
         }
+    }
+
+    // ------------------------------------------------------------------ branches, effects, set pieces
+
+    /** Tests the branch's condition for the first viewer and jumps to the marker it names. */
+    private void branch(SceneEvent e) {
+        if (viewers.isEmpty()) return;
+        boolean holds = Condition.test(e.condition, facts(viewers.get(0)));
+        String marker = holds ? e.then : e.orElse;
+        if (marker == null || marker.isBlank()) return;
+        Marker target = marker(marker);
+        if (target == null) {
+            plugin.getLogger().warning("Scene " + scene.id + ": a branch names the marker '" + marker + "', which it does not have.");
+            return;
+        }
+        if (target.t == e.t) {
+            // Jumping onto its own tick would run it again every tick.
+            plugin.getLogger().warning("Scene " + scene.id + ": the branch at tick " + e.t + " jumps to its own tick; ignored.");
+            return;
+        }
+        jump(marker);
+    }
+
+    private Marker marker(String name) {
+        if (scene.markers == null) return null;
+        for (Marker m : scene.markers) {
+            if (m != null && name.equalsIgnoreCase(m.name)) return m;
+        }
+        return null;
+    }
+
+    /** What a condition knows about a viewer. Their world is the one they were in before the scene. */
+    Condition.Facts facts(Player p) {
+        return new Condition.Facts() {
+            @Override
+            public boolean has(String kind, String arg) {
+                return switch (kind) {
+                    case "perm" -> p.hasPermission(arg);
+                    case "tag" -> p.getScoreboardTags().contains(arg);
+                    case "seen" -> plugin.stats().watched(p.getUniqueId(), arg);
+                    case "world" -> {
+                        Stranded.State state = saved.get(p.getUniqueId());
+                        Location was = state == null ? null : Stranded.location(state);
+                        World w = was != null && was.getWorld() != null ? was.getWorld() : p.getWorld();
+                        yield w.getName().equalsIgnoreCase(arg);
+                    }
+                    case "holding" -> holds(p, arg);
+                    default -> false;
+                };
+            }
+
+            @Override
+            public String fill(String text) {
+                return Placeholders.fill(engine, p, text);
+            }
+        };
+    }
+
+    private boolean holds(Player p, String id) {
+        org.bukkit.inventory.ItemStack stack = p.getInventory().getItemInMainHand();
+        if (stack == null || stack.getType().isAir()) return false;
+        String want = id.trim().toLowerCase(Locale.ROOT);
+        Optional<ContentId> content = engine.items().idOf(stack);
+        if (content.isPresent() && content.get().toString().equalsIgnoreCase(want)) return true;
+        String key = stack.getType().getKey().toString();
+        return key.equals(want) || key.equals("minecraft:" + want);
+    }
+
+    private void effect(SceneEvent e) {
+        if (e.id == null || e.id.isBlank()) return;
+        NamespacedKey key = NamespacedKey.fromString(e.id.trim().toLowerCase(Locale.ROOT));
+        PotionEffectType type = key == null ? null : Registry.EFFECT.get(key);
+        if (type == null) {
+            plugin.getLogger().warning("Scene " + scene.id + ": '" + e.id + "' is not a potion effect.");
+            return;
+        }
+        int length = e.length != null && e.length > 0 ? e.length : 100;
+        int amplifier = Math.max(0, Math.min(255, (e.level != null ? e.level : 1) - 1));
+        // Stranded.restore takes every effect off and gives back the viewer's own as they leave.
+        for (Player p : viewers) p.addPotionEffect(new PotionEffect(type, length, amplifier, false, false, false));
+    }
+
+    /** A blast: its flash and sound, and with {@code breaks} the blocks around it vanish and fly. */
+    private void explosion(SceneEvent e, Location at) {
+        double radius = Math.max(0.5, Math.min(6, e.spread != null ? e.spread : 3));
+        float volume = (float) (e.volume != null ? e.volume : 4);
+        float pitch = (float) (e.pitch != null ? e.pitch : 1);
+        Particle big = particle("explosion_emitter");
+        if (big == null) big = particle("explosion_huge");
+        Particle small = particle("explosion");
+        if (small == null) small = particle("explosion_large");
+        for (Player p : viewers) {
+            p.playSound(at, "minecraft:entity.generic.explode", SoundCategory.MASTER, volume, pitch);
+            if (big != null) p.spawnParticle(big, at, 1, 0, 0, 0, 0);
+            if (small != null) p.spawnParticle(small, at, (int) Math.ceil(radius * 3), radius / 2, radius / 2, radius / 2, 0);
+        }
+        if (!e.breaks) return;
+        List<org.bukkit.block.Block> broken = new ArrayList<>();
+        int r = (int) Math.ceil(radius);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                    org.bukkit.block.Block b = at.getWorld().getBlockAt(at.getBlockX() + dx, at.getBlockY() + dy, at.getBlockZ() + dz);
+                    BlockData seen = shown.get(b.getLocation());
+                    Material m = seen != null ? seen.getMaterial() : b.getType();
+                    if (m.isAir() || b.isLiquid() || m == Material.BEDROCK || m == Material.BARRIER) continue;
+                    broken.add(b);
+                }
+            }
+        }
+        if (broken.isEmpty()) return;
+        BlockData air = Material.AIR.createBlockData();
+        int max = e.count != null ? Math.max(0, Math.min(200, e.count)) : 60;
+        int life = e.length != null && e.length > 0 ? Math.min(400, e.length) : 60;
+        debris.burst(plugin, at, broken, viewers, max, life, tick);
+        for (org.bukkit.block.Block b : broken) show(b.getLocation(), air);
+    }
+
+    /** A door, trapdoor or gate opening or closing, for the viewers, with its sound. */
+    private void open(SceneEvent e, Location at) {
+        org.bukkit.block.Block b = at.getBlock();
+        BlockData now = shown.getOrDefault(b.getLocation(), b.getBlockData());
+        if (!(now instanceof Openable o)) {
+            plugin.getLogger().warning("Scene " + scene.id + ": the open event at tick " + e.t + " is not on a door, trapdoor or gate.");
+            return;
+        }
+        String how = e.value == null ? "toggle" : e.value.toLowerCase(Locale.ROOT);
+        boolean open = how.equals("open") || (!how.equals("close") && !o.isOpen());
+        Openable next = (Openable) now.clone();
+        next.setOpen(open);
+        show(b.getLocation(), next);
+        if (next instanceof Door door) {
+            org.bukkit.block.Block other = door.getHalf() == Bisected.Half.BOTTOM ? b.getRelative(0, 1, 0) : b.getRelative(0, -1, 0);
+            BlockData otherNow = shown.getOrDefault(other.getLocation(), other.getBlockData());
+            if (otherNow instanceof Door od) {
+                Door on = (Door) od.clone();
+                on.setOpen(open);
+                show(other.getLocation(), on);
+            }
+        }
+        String name = now.getMaterial().getKey().getKey();
+        String sound;
+        if (name.contains("fence_gate")) sound = "block.fence_gate.";
+        else if (name.equals("iron_trapdoor")) sound = "block.iron_trapdoor.";
+        else if (name.equals("iron_door")) sound = "block.iron_door.";
+        else if (name.contains("copper") && name.contains("trapdoor")) sound = "block.copper_trapdoor.";
+        else if (name.contains("copper")) sound = "block.copper_door.";
+        else if (name.contains("trapdoor")) sound = "block.wooden_trapdoor.";
+        else sound = "block.wooden_door.";
+        String event = "minecraft:" + sound + (open ? "open" : "close");
+        for (Player p : viewers) p.playSound(b.getLocation().add(0.5, 0.5, 0.5), event, SoundCategory.BLOCKS, 1, 1);
+    }
+
+    /** Shows the viewers {@code data} at a block until the end. */
+    private void show(Location block, BlockData data) {
+        for (Player p : viewers) p.sendBlockChange(block, data);
+        if (shown.put(block, data) == null) blocks.add(block);
     }
 
     private void actorMoment(Actor a, Clip c) {
@@ -532,7 +786,8 @@ public final class Run implements CutsceneRun, Cast.Context {
 
     @Override
     public Location at(double[] pos, double yaw, double pitch) {
-        return new Location(world, origin[0] + pos[0], origin[1] + pos[1], origin[2] + pos[2], (float) yaw, (float) pitch);
+        double[] w = anchor.world(pos);
+        return new Location(world, w[0], w[1], w[2], anchor.yaw(yaw), (float) pitch);
     }
 
     private Location at(Sampler.Pose pose) {
@@ -588,8 +843,53 @@ public final class Run implements CutsceneRun, Cast.Context {
         putBack(p);
         viewers.remove(p);
         manager.forget(p);
+        if (!preview) plugin.stats().left(scene.id, p.getUniqueId(), cause, tick());
         if (cause == CutsceneEndEvent.Cause.SKIPPED && !viewers.isEmpty()) plugin.messages().send(p, "skipped");
+        afterwards(List.of(p), cause);
         if (viewers.isEmpty()) end(cause);
+    }
+
+    /**
+     * What the scene says happens once it is over ({@code settings.after}):
+     * console commands for each viewer where they now stand, then the next
+     * scene for them together. A tick later, so they are out of this run
+     * first. Only when it played to the end, or also on a skip with
+     * {@code always}; never in a preview, which runs no command the saved
+     * scene does not and chains nothing.
+     */
+    private void afterwards(List<Player> who, CutsceneEndEvent.Cause cause) {
+        SceneWire.After a = scene.settings == null ? null : scene.settings.after;
+        if (a == null || who.isEmpty()) return;
+        boolean go = cause == CutsceneEndEvent.Cause.FINISHED || (a.always && cause == CutsceneEndEvent.Cause.SKIPPED);
+        if (!go) return;
+        boolean hasCommands = a.commands != null && !a.commands.isEmpty();
+        boolean hasNext = a.scene != null && !a.scene.isBlank();
+        if (!hasCommands && !hasNext) return;
+        if (preview) {
+            for (Player p : who) plugin.messages().send(p, "preview-after-skipped");
+            return;
+        }
+        List<Player> list = List.copyOf(who);
+        Tasks.globalLater(plugin, () -> {
+            if (hasCommands) {
+                for (String raw : a.commands) {
+                    if (raw == null || raw.isBlank()) continue;
+                    String c = raw.startsWith("/") ? raw.substring(1) : raw;
+                    for (Player p : list) {
+                        if (p.isOnline()) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), Placeholders.fill(engine, p, c));
+                    }
+                }
+            }
+            if (hasNext) {
+                List<Player> still = new ArrayList<>();
+                for (Player p : list) {
+                    if (p.isOnline() && manager.runOfInternal(p).isEmpty()) still.add(p);
+                }
+                if (!still.isEmpty() && manager.playNext(a.scene.trim(), still, playedAt).isEmpty()) {
+                    plugin.getLogger().warning("Scene " + scene.id + " is followed by '" + a.scene + "', which could not play.");
+                }
+            }
+        }, 1L);
     }
 
     private void putBack(Player p) {
@@ -637,10 +937,14 @@ public final class Run implements CutsceneRun, Cast.Context {
         if (ended) return;
         ended = true;
         if (timer != null) timer.cancel();
-        for (Player p : List.copyOf(viewers)) {
+        List<Player> leaving = List.copyOf(viewers);
+        for (Player p : leaving) {
             putBack(p);
             manager.forget(p);
+            if (!preview) plugin.stats().left(scene.id, p.getUniqueId(), cause, tick());
         }
+        afterwards(leaving, cause);
+        debris.clear();
         for (Cast.Member m : members.values()) {
             try {
                 m.despawn();

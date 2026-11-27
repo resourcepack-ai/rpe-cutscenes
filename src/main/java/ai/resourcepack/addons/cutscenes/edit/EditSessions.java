@@ -156,6 +156,8 @@ public final class EditSessions {
         JsonObject sceneJson = entry.json().deepCopy();
 
         CatalogueBuilder.Built catalogue = CatalogueBuilder.build(plugin);
+        // How this scene has been watched, for the editor's timeline.
+        catalogue.catalogue().stats = plugin.stats().of(scene.id).wire();
         List<Path> packFiles = new ArrayList<>();
         List<String> bundles = new ArrayList<>();
         for (BuiltPack pack : plugin.engine().packs().all()) {
@@ -384,14 +386,32 @@ public final class EditSessions {
         return moved;
     }
 
-    private static List<String> commands(JsonObject scene) {
+    /**
+     * Every console command a scene runs: its command events, and what it runs
+     * once it is over ({@code settings.after.commands}). A preview runs only
+     * those the saved file already has, and a Send says any it adds.
+     */
+    static List<String> commands(JsonObject scene) {
         List<String> out = new ArrayList<>();
         JsonElement events = scene.get("events");
-        if (events == null || !events.isJsonArray()) return out;
-        for (JsonElement e : events.getAsJsonArray()) {
-            if (!e.isJsonObject()) continue;
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("kind") && "command".equals(o.get("kind").getAsString()) && o.has("text")) out.add(o.get("text").getAsString());
+        if (events != null && events.isJsonArray()) {
+            for (JsonElement e : events.getAsJsonArray()) {
+                if (!e.isJsonObject()) continue;
+                JsonObject o = e.getAsJsonObject();
+                if (o.has("kind") && "command".equals(o.get("kind").getAsString()) && o.has("text")) out.add(o.get("text").getAsString());
+            }
+        }
+        JsonElement settings = scene.get("settings");
+        if (settings != null && settings.isJsonObject()) {
+            JsonElement after = settings.getAsJsonObject().get("after");
+            if (after != null && after.isJsonObject()) {
+                JsonElement list = after.getAsJsonObject().get("commands");
+                if (list != null && list.isJsonArray()) {
+                    for (JsonElement c : list.getAsJsonArray()) {
+                        if (c.isJsonPrimitive()) out.add(c.getAsString());
+                    }
+                }
+            }
         }
         return out;
     }
@@ -449,6 +469,14 @@ public final class EditSessions {
 
     public int open() {
         return sessions.size();
+    }
+
+    /** Whether an editor is open on a scene: its next Send replaces the file. */
+    public boolean openFor(String scene) {
+        for (Live l : sessions.values()) {
+            if (l.scene.equals(scene)) return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ HTTP

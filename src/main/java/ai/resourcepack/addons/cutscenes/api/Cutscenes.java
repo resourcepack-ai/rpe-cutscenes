@@ -2,6 +2,7 @@ package ai.resourcepack.addons.cutscenes.api;
 
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
@@ -44,6 +45,16 @@ public interface Cutscenes {
      * {@link CutsceneStartEvent} listener cancelled it.
      */
     Optional<CutsceneRun> play(String id, Collection<? extends Player> viewers);
+
+    /**
+     * Plays a PORTABLE scene (one with an anchor, set in the editor) at a place:
+     * the scene's anchor lands on {@code at}, in its world, and everything in
+     * the scene keeps its place around it. With the scene's "turn with the
+     * place" on, it is also turned to face {@code at}'s yaw. Null plays it in
+     * its own area. Empty, as {@link #play(String, Collection)}, and also when
+     * the scene has no anchor.
+     */
+    Optional<CutsceneRun> play(String id, Collection<? extends Player> viewers, Location at);
 
     /** The run a player is watching, if any. */
     Optional<CutsceneRun> runOf(Player player);

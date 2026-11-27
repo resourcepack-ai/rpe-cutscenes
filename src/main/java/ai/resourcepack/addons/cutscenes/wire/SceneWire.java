@@ -45,19 +45,32 @@ public final class SceneWire {
 
     public static final class Settings {
         public String skip;
+        public String skipMode;
         public boolean hideOthers;
         public String end;
         public Placement endPosition;
         public boolean letterbox;
         public boolean freezeTime;
         public Integer time;
+        public Placement anchor;
+        public boolean anchorTurn;
+        public After after;
         public Integer viewerSlots;
         public List<Trigger> triggers;
+    }
+
+    public static final class After {
+        public String scene;
+        public List<String> commands;
+        public boolean always;
     }
 
     public static final class Trigger {
         public String kind;
         public Box region;
+        public String value;
+        public Integer cooldown;
+        public String at;
         public boolean once;
         public String who;
         public Double radius;
@@ -219,6 +232,14 @@ public final class SceneWire {
         public boolean typewriter;
         public boolean pause;
         public Map<String, String> values;
+        public String color;
+        public Map<String, Translation> translations;
+    }
+
+    public static final class Translation {
+        public String text;
+        public String subtitle;
+        public String speaker;
     }
 
     public static final class SceneEvent {
@@ -235,6 +256,11 @@ public final class SceneWire {
         public String text;
         public String value;
         public Float yaw;
+        public String condition;
+        public String then;
+        public String orElse;
+        public Integer level;
+        public boolean breaks;
     }
 
     public static final class Marker {
@@ -293,6 +319,17 @@ public final class SceneWire {
         public List<CatalogueItem> items;
         public List<CataloguePlayer> players;
         public List<String> scenes;
+        public SceneStats stats;
+    }
+
+    public static final class SceneStats {
+        public int plays;
+        public int finished;
+        public int skipped;
+        public int stopped;
+        public int quit;
+        public List<Integer> skipSeconds;
+        public String since;
     }
 
     public static final class CatalogueEntry {

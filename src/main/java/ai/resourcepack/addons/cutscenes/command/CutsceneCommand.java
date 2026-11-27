@@ -3,6 +3,8 @@ package ai.resourcepack.addons.cutscenes.command;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
 import ai.resourcepack.addons.cutscenes.area.Selections;
+import ai.resourcepack.addons.cutscenes.play.Anchor;
+import ai.resourcepack.addons.cutscenes.play.Stats;
 import ai.resourcepack.addons.cutscenes.scene.NewScene;
 import ai.resourcepack.addons.cutscenes.scene.SceneCheck;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
@@ -12,6 +14,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -35,7 +39,8 @@ public final class CutsceneCommand implements TabExecutor {
             {"create", "cutscenes.create"}, {"delete", "cutscenes.delete"}, {"list", "cutscenes.list"},
             {"info", "cutscenes.info"}, {"area", "cutscenes.area"}, {"resize", "cutscenes.resize"},
             {"edit", "cutscenes.edit"}, {"play", "cutscenes.play"}, {"stop", "cutscenes.stop"},
-            {"skip", "cutscenes.skip"}, {"jump", "cutscenes.jump"}, {"reload", "cutscenes.reload"},
+            {"skip", "cutscenes.skip"}, {"jump", "cutscenes.jump"}, {"record", "cutscenes.record"},
+            {"stats", "cutscenes.stats"}, {"reload", "cutscenes.reload"},
     };
 
     private final CutscenesPlugin plugin;
@@ -88,6 +93,8 @@ public final class CutsceneCommand implements TabExecutor {
             case "stop" -> stop(sender, args);
             case "skip" -> skip(sender);
             case "jump" -> jump(sender, args);
+            case "record" -> record(sender, args);
+            case "stats" -> stats(sender, args);
             case "reload" -> {
                 plugin.reloadEverything();
                 plugin.messages().send(sender, "reloaded", "scenes", String.valueOf(plugin.scenes().ids().size()));
@@ -293,7 +300,25 @@ public final class CutsceneCommand implements TabExecutor {
         Optional<Scenes.Entry> e = scene(sender, args);
         if (e.isEmpty()) return;
         Set<Player> who = new LinkedHashSet<>();
-        if (args.length < 3) {
+        List<String> people = new ArrayList<>();
+        Location at = null;
+        for (int i = 2; i < args.length; i++) {
+            if (!args[i].toLowerCase(Locale.ROOT).startsWith("at:")) {
+                people.add(args[i]);
+                continue;
+            }
+            if (!sender.hasPermission("cutscenes.play.at")) {
+                plugin.messages().send(sender, "no-permission");
+                return;
+            }
+            if (!Anchor.portable(e.get().scene())) {
+                plugin.messages().send(sender, "not-portable", "scene", e.get().scene().id);
+                return;
+            }
+            at = place(sender, args[i].substring(3), e.get().scene());
+            if (at == null) return;
+        }
+        if (people.isEmpty()) {
             Player p = needPlayer(sender);
             if (p == null) return;
             who.add(p);
@@ -302,8 +327,8 @@ public final class CutsceneCommand implements TabExecutor {
                 plugin.messages().send(sender, "no-permission");
                 return;
             }
-            for (int i = 2; i < args.length; i++) {
-                for (String part : args[i].split(",")) {
+            for (String arg : people) {
+                for (String part : arg.split(",")) {
                     if (part.isBlank()) continue;
                     if (part.equalsIgnoreCase("@a")) {
                         who.addAll(Bukkit.getOnlinePlayers());
@@ -338,13 +363,50 @@ public final class CutsceneCommand implements TabExecutor {
             return;
         }
         String id = e.get().scene().id;
-        if (plugin.runs().play(id, who).isPresent()) {
+        boolean played = at == null ? plugin.runs().play(id, who).isPresent() : plugin.runs().play(id, who, at).isPresent();
+        if (played) {
             if (!(who.size() == 1 && who.contains(sender))) {
                 plugin.messages().send(sender, "playing", "scene", id, "count", String.valueOf(who.size()));
             }
         } else {
             plugin.messages().send(sender, "play-failed", "scene", id);
         }
+    }
+
+    /**
+     * Where {@code at:} puts a portable scene: {@code here} (where the sender
+     * stands, facing their way), a player's name (where they stand), or
+     * {@code x,y,z[,yaw]} in the sender's world (the scene's own, from the console).
+     */
+    private Location place(CommandSender sender, String spec, SceneWire.Scene scene) {
+        if (spec.equalsIgnoreCase("here")) {
+            Player p = needPlayer(sender);
+            return p == null ? null : p.getLocation();
+        }
+        String[] parts = spec.split(",");
+        if (parts.length >= 3) {
+            try {
+                double x = Double.parseDouble(parts[0]);
+                double y = Double.parseDouble(parts[1]);
+                double z = Double.parseDouble(parts[2]);
+                float yaw = parts.length >= 4 ? Float.parseFloat(parts[3]) : 0f;
+                World w = sender instanceof Player p ? p.getWorld() : Bukkit.getWorld(scene.area.world);
+                if (w == null) {
+                    plugin.messages().send(sender, "no-world", "world", scene.area.world);
+                    return null;
+                }
+                return new Location(w, x, y, z, yaw, 0);
+            } catch (NumberFormatException ex) {
+                plugin.messages().send(sender, "bad-place", "value", spec);
+                return null;
+            }
+        }
+        Player o = Bukkit.getPlayerExact(spec);
+        if (o == null) {
+            plugin.messages().send(sender, "bad-place", "value", spec);
+            return null;
+        }
+        return o.getLocation();
     }
 
     private void stop(CommandSender sender, String[] args) {
@@ -381,11 +443,125 @@ public final class CutsceneCommand implements TabExecutor {
             return;
         }
         SceneWire.Settings s = run.get().scene().settings;
-        if (s != null && "none".equals(s.skip) && !p.hasPermission("cutscenes.stop")) {
-            plugin.messages().send(p, "cannot-skip");
+        if (s == null || !"sneak".equals(s.skip)) {
+            // Staff may still leave a scene that cannot be skipped.
+            if (p.hasPermission("cutscenes.stop")) plugin.runs().stop(p);
+            else plugin.messages().send(p, "cannot-skip");
             return;
         }
+        boolean vote = "majority".equals(s.skipMode) && run.get().viewers().size() > 1;
         plugin.runs().skip(p);
+        if (vote && plugin.runs().runOf(p).isPresent()) plugin.messages().send(p, "skip-voted");
+    }
+
+    // ------------------------------------------------------------------ record
+
+    /**
+     * {@code /cutscene record <scene> <actor|camera:<id>> [from:<s>] [for:<s>]},
+     * {@code /cutscene record stop} (keep the take), {@code /cutscene record cancel}.
+     */
+    private void record(CommandSender sender, String[] args) {
+        Player p = needPlayer(sender);
+        if (p == null) return;
+        if (args.length >= 2 && args[1].equalsIgnoreCase("stop")) {
+            if (!plugin.recorder().finish(p)) plugin.messages().send(p, "record-none");
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("cancel")) {
+            plugin.messages().send(p, plugin.recorder().stopQuietly(p) ? "record-cancelled" : "record-none");
+            return;
+        }
+        Optional<Scenes.Entry> e = scene(sender, args);
+        if (e.isEmpty()) return;
+        SceneWire.Scene scene = e.get().scene();
+        if (args.length < 3) {
+            plugin.messages().send(p, "record-usage");
+            return;
+        }
+        String what = args[2];
+        boolean camera = what.toLowerCase(Locale.ROOT).startsWith("camera:");
+        String id = camera ? what.substring("camera:".length()) : what;
+        if (!id.matches("[A-Za-z0-9_.-]{1,48}")) {
+            plugin.messages().send(p, "record-bad-id", "value", what);
+            return;
+        }
+        if (!p.getWorld().getName().equals(scene.area.world)) {
+            plugin.messages().send(p, "other-world", "world", scene.area.world);
+            return;
+        }
+        if (plugin.edits().openFor(scene.id)) {
+            plugin.messages().send(p, "record-editor-open", "scene", scene.id);
+            return;
+        }
+        double from = 0;
+        double length = 30;
+        for (int i = 3; i < args.length; i++) {
+            String a = args[i].toLowerCase(Locale.ROOT);
+            try {
+                if (a.startsWith("from:")) from = Double.parseDouble(a.substring(5));
+                else if (a.startsWith("for:")) length = Double.parseDouble(a.substring(4));
+            } catch (NumberFormatException ex) {
+                plugin.messages().send(p, "record-usage");
+                return;
+            }
+        }
+        boolean exists = camera
+                ? scene.cameras != null && scene.cameras.stream().anyMatch(c -> c != null && id.equals(c.id))
+                : scene.actors != null && scene.actors.stream().anyMatch(a -> a != null && id.equals(a.id));
+        boolean taken = !exists && (camera
+                ? scene.actors != null && scene.actors.stream().anyMatch(a -> a != null && id.equals(a.id))
+                : scene.cameras != null && scene.cameras.stream().anyMatch(c -> c != null && id.equals(c.id)));
+        if (taken) {
+            plugin.messages().send(p, "record-bad-id", "value", what);
+            return;
+        }
+        Location l = p.getLocation();
+        int[] min = scene.area.min;
+        int[] max = scene.area.max;
+        boolean inside = l.getX() >= min[0] && l.getX() <= max[0] + 1 && l.getY() >= min[1] && l.getY() <= max[1] + 1
+                && l.getZ() >= min[2] && l.getZ() <= max[2] + 1;
+        if (!inside) plugin.messages().send(p, "record-outside", "scene", scene.id);
+        plugin.recorder().start(p, e.get(), new ai.resourcepack.addons.cutscenes.record.Recorder.Target(
+                camera ? null : id, camera ? id : null, !exists), (int) Math.round(from * 20), (int) Math.round(length * 20));
+    }
+
+    // ------------------------------------------------------------------ stats
+
+    /** {@code /cutscene stats <scene> [reset]}. */
+    private void stats(CommandSender sender, String[] args) {
+        Optional<Scenes.Entry> e = scene(sender, args);
+        if (e.isEmpty()) return;
+        String id = e.get().scene().id;
+        if (args.length >= 3 && args[2].equalsIgnoreCase("reset")) {
+            if (!sender.hasPermission("cutscenes.stats.reset")) {
+                plugin.messages().send(sender, "no-permission");
+                return;
+            }
+            plugin.stats().reset(id);
+            plugin.messages().send(sender, "stats-reset", "scene", id);
+            return;
+        }
+        Stats.Counts c = plugin.stats().of(id);
+        if (c.plays == 0) {
+            plugin.messages().send(sender, "stats-none", "scene", id);
+            return;
+        }
+        plugin.messages().send(sender, "stats-header", "scene", id, "plays", String.valueOf(c.plays),
+                "since", c.since == null ? "-" : c.since.substring(0, Math.min(10, c.since.length())));
+        plugin.messages().send(sender, "stats-line", "finished", pct(c.finished, c.plays), "skipped", pct(c.skipped, c.plays),
+                "stopped", String.valueOf(c.stopped), "quit", String.valueOf(c.quit));
+        List<int[]> busiest = new ArrayList<>();
+        for (int i = 0; i < c.skipSeconds.size(); i++) if (c.skipSeconds.get(i) > 0) busiest.add(new int[]{i, c.skipSeconds.get(i)});
+        busiest.sort((a, b) -> Integer.compare(b[1], a[1]));
+        if (!busiest.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (int[] b : busiest.subList(0, Math.min(3, busiest.size()))) parts.add(b[0] + "s (" + b[1] + ")");
+            plugin.messages().send(sender, "stats-skips", "seconds", String.join(", ", parts));
+        }
+    }
+
+    private static String pct(int n, int of) {
+        return of <= 0 ? "0%" : Math.round(n * 100.0 / of) + "% (" + n + ")";
     }
 
     private void jump(CommandSender sender, String[] args) {
@@ -415,7 +591,12 @@ public final class CutsceneCommand implements TabExecutor {
         if (perm == null || !sender.hasPermission(perm)) return out;
         if (args.length == 2) {
             switch (sub) {
-                case "delete", "info", "area", "resize", "play" -> out.addAll(plugin.scenes().ids());
+                case "delete", "info", "area", "resize", "play", "stats" -> out.addAll(plugin.scenes().ids());
+                case "record" -> {
+                    out.addAll(plugin.scenes().ids());
+                    out.add("stop");
+                    out.add("cancel");
+                }
                 case "edit" -> {
                     out.addAll(plugin.scenes().ids());
                     out.add("close");
@@ -441,11 +622,35 @@ public final class CutsceneCommand implements TabExecutor {
             }
             return filter(out, args[1]);
         }
-        if (sub.equals("play") && sender.hasPermission("cutscenes.play.others")) {
-            out.add("@a");
-            out.add("radius:");
-            for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
+        if (sub.equals("play")) {
+            if (sender.hasPermission("cutscenes.play.others")) {
+                out.add("@a");
+                out.add("radius:");
+                for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
+            }
+            if (sender.hasPermission("cutscenes.play.at")) {
+                out.add("at:here");
+                out.add("at:");
+            }
             return filter(out, args[args.length - 1]);
+        }
+        if (sub.equals("record")) {
+            if (args.length == 3) {
+                plugin.scenes().get(args[1].toLowerCase(Locale.ROOT)).ifPresent(entry -> {
+                    SceneWire.Scene s = entry.scene();
+                    if (s.actors != null) for (SceneWire.Actor a : s.actors) if (a != null && a.id != null) out.add(a.id);
+                    if (s.cameras != null) for (SceneWire.Camera c : s.cameras) if (c != null && c.id != null) out.add("camera:" + c.id);
+                });
+                out.add("<new actor id>");
+            } else {
+                out.add("from:");
+                out.add("for:");
+            }
+            return filter(out, args[args.length - 1]);
+        }
+        if (sub.equals("stats") && args.length == 3 && sender.hasPermission("cutscenes.stats.reset")) {
+            out.add("reset");
+            return filter(out, args[2]);
         }
         return out;
     }

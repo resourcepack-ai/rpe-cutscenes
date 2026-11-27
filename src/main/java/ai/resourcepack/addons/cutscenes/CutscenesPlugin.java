@@ -7,6 +7,8 @@ import ai.resourcepack.addons.cutscenes.edit.EditSessions;
 import ai.resourcepack.addons.cutscenes.play.RunManager;
 import ai.resourcepack.addons.cutscenes.play.Skins;
 import ai.resourcepack.addons.cutscenes.play.Stage;
+import ai.resourcepack.addons.cutscenes.play.Stats;
+import ai.resourcepack.addons.cutscenes.record.Recorder;
 import ai.resourcepack.addons.cutscenes.play.Stranded;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
 import ai.resourcepack.addons.cutscenes.text.Messages;
@@ -52,6 +54,8 @@ public final class CutscenesPlugin extends JavaPlugin {
     private Skins skins;
     private Triggers triggers;
     private Stranded stranded;
+    private Stats stats;
+    private Recorder recorder;
     private UpdateCheck updates;
     private Tasks.Handle wandTimer;
 
@@ -109,8 +113,10 @@ public final class CutscenesPlugin extends JavaPlugin {
         scenes = new Scenes(getDataFolder().toPath().resolve("scenes"), getLogger());
         List<String> problems = scenes.load();
         selections = new Selections(this);
+        stats = new Stats(this);
         runs = new RunManager(this);
         runs.load();
+        recorder = new Recorder(this);
         skins = new Skins(this);
         triggers = new Triggers(this);
         triggers.rebuild();
@@ -120,6 +126,7 @@ public final class CutscenesPlugin extends JavaPlugin {
         sweepStrays();
         getServer().getPluginManager().registerEvents(selections, this);
         getServer().getPluginManager().registerEvents(triggers, this);
+        getServer().getPluginManager().registerEvents(recorder, this);
         runs.register();
         getServer().getServicesManager().register(Cutscenes.class, runs, this, ServicePriority.Normal);
         PluginCommand cmd = getCommand("cutscene");
@@ -148,6 +155,9 @@ public final class CutscenesPlugin extends JavaPlugin {
             runs.stopAll();
             runs.unregister();
         }
+        if (recorder != null) recorder.shutdown();
+        if (triggers != null) triggers.shutdown();
+        if (stats != null) stats.save();
         if (edits != null) edits.shutdown();
         if (skins != null) skins.shutdown();
         if (updates != null) updates.stop();
@@ -239,5 +249,13 @@ public final class CutscenesPlugin extends JavaPlugin {
 
     public Stranded stranded() {
         return stranded;
+    }
+
+    public Stats stats() {
+        return stats;
+    }
+
+    public Recorder recorder() {
+        return recorder;
     }
 }
