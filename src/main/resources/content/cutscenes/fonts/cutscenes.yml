@@ -19,7 +19,8 @@ white:
 
 # The top letterbox bar: the TITLE of a boss bar, whose text the game puts at
 # the very top of the screen. It hangs from 14 GUI pixels above the screen
-# edge to 34 below it, and is 3072 wide.
+# edge to 34 below it. The tile is 256 wide (768 at this height, the widest a
+# glyph may be) and Screen sets four side by side: 3072.
 bar_top:
   file: cutscenes_bar
   height: 48

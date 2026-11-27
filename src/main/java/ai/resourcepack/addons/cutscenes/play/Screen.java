@@ -61,6 +61,14 @@ final class Screen {
     private static final ContentId BAR_BOTTOM = ContentId.of("cutscenes", "bar_bottom").orElseThrow();
     /** How often the action bar is re-sent so the game does not fade it out. */
     private static final int ACTION_BAR_REFRESH = 20;
+    /**
+     * How many bar tiles make a letterbox bar. The tile is 256 pixels wide, the
+     * most a glyph can be (one font atlas page; a wider one is drawn as the
+     * missing-glyph box), 768 GUI pixels at its height, so four cover 3072.
+     */
+    private static final int BAR_TILES = 4;
+    /** The longest single move asked of {@code Overlays.space}, inside its reach of 1023. */
+    private static final int SHIFT_CHUNK = 1000;
 
     private record Hud(String id, ScreenItem item, int end) {
     }
@@ -262,17 +270,51 @@ final class Screen {
         return false;
     }
 
+    /**
+     * A letterbox bar: the tile {@link #BAR_TILES} times, each pulled back one
+     * pixel over the gap the game leaves after a glyph. Empty without the icon.
+     */
+    private Optional<String> bar(ContentId icon) {
+        Optional<String> glyph = engine.icons().character(icon);
+        if (glyph.isEmpty()) return glyph;
+        String back = engine.overlays().space(-1);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < BAR_TILES; i++) {
+            if (i > 0) b.append(back);
+            b.append(glyph.get());
+        }
+        return Optional.of(b.toString());
+    }
+
     /** The action bar: the bottom bar centred under the line, then the line, all in one string. */
     private String compose(String line, boolean letterbox) {
         if (!letterbox) return line;
-        Optional<String> glyph = engine.icons().character(BAR_BOTTOM);
+        Optional<String> glyph = bar(BAR_BOTTOM);
         if (glyph.isEmpty()) return line;
         String g = "§0" + glyph.get() + "§r";
         int w = engine.overlays().width(glyph.get());
         int textWidth = line.isEmpty() ? 0 : engine.overlays().width(org.bukkit.ChatColor.stripColor(line));
         int before = (textWidth - w) / 2;
         int after = -(before + w);
-        return engine.overlays().space(before) + g + engine.overlays().space(after) + line;
+        return shift(before) + g + shift(after) + line;
+    }
+
+    /**
+     * A move of the cursor by {@code pixels}, any distance. One
+     * {@code Overlays.space} reaches only about a thousand pixels (it is made of
+     * power-of-two glyphs, ten of them), and centring a line over a 3072-pixel
+     * bar needs half of that and more: past the reach it stopped short, and the
+     * subtitle was drawn a thousand pixels to the right, off the screen.
+     */
+    private String shift(int pixels) {
+        StringBuilder b = new StringBuilder();
+        int left = pixels;
+        while (left != 0) {
+            int step = Math.max(-SHIFT_CHUNK, Math.min(SHIFT_CHUNK, left));
+            b.append(engine.overlays().space(step));
+            left -= step;
+        }
+        return b.toString();
     }
 
     private void sendActionBar(Player p, String text, int t) {
@@ -298,7 +340,7 @@ final class Screen {
 
     private void setTopBar(boolean on) {
         if (on && topBar == null) {
-            Optional<String> glyph = engine.icons().character(BAR_TOP);
+            Optional<String> glyph = bar(BAR_TOP);
             if (glyph.isEmpty()) return;
             topBar = Bukkit.createBossBar("§0" + glyph.get(), BarColor.WHITE, BarStyle.SOLID);
             topBar.setProgress(0);

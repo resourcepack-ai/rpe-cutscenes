@@ -191,6 +191,8 @@ def png(path, w, h, pixel=b"\x00\x00\x00\xff"):
 fontdir = sys.argv[2]
 os.makedirs(fontdir, exist_ok=True)
 png(os.path.join(fontdir, "cutscenes_black.png"), 64, 16)
-png(os.path.join(fontdir, "cutscenes_bar.png"), 1024, 16)
+# 256 wide, not more: a glyph wider than the font atlas page (256) is drawn as
+# the missing-glyph box. Screen tiles it four times across the screen.
+png(os.path.join(fontdir, "cutscenes_bar.png"), 256, 16)
 png(os.path.join(fontdir, "cutscenes_white.png"), 64, 16, b"\xff\xff\xff\xff")
 print("ok", len(E))
