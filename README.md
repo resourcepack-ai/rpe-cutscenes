@@ -66,9 +66,11 @@ and reveals with one click.
 /cutscene play intro Steve,Alex          for them, together
 /cutscene play intro @a                  for everybody online
 /cutscene play intro radius:10           for everybody within 10 blocks of you
+/cutscene play intro at:here             a portable scene where you stand (also at:<player>, at:x,y,z[,yaw])
 /cutscene stop [player|all]              take somebody out of a scene
-/cutscene skip                           leave the scene you are watching
+/cutscene skip                           leave the scene you are watching (or vote to skip it)
 /cutscene jump <marker>                  move your scene to a marker
+/cutscene stats intro [reset]            how it has been watched
 ```
 
 Viewers become spectators looking through the scene's camera; they are put
@@ -78,9 +80,27 @@ effects, held slot) when it ends, or where the scene says
 `plugins/RPECutscenes/stranded/` **before** anything changes, so if the server
 stops mid-scene, a viewer is put back the next time they join.
 
-Holding sneak for a second skips a scene that allows it. While a scene plays,
+Holding sneak for a second skips a scene that allows it. With several viewers
+the scene's `skipMode` says what one skip does: take only them out (`self`, the
+default), end it for everybody (`anyone`), or end it once more than half are
+holding sneak or have typed `/cutscene skip` (`majority`). While a scene plays,
 its viewers and everybody else cannot see each other (and with
 `hideOthers`, the viewers see nobody else at all).
+
+### Playing a scene anywhere
+
+A scene with an **anchor** (the editor's "Play it anywhere") is portable: played
+`at:` a place, its anchor lands there and everything else in it keeps its place
+around it, turned to the place's facing when `anchorTurn` is on. The blocks of
+its area are not copied. `cutscenes.play.at` is the node for `at:`.
+
+### After a scene
+
+`settings.after` can name the next scene to play for the same viewers and
+console commands to run for each of them once they are put back
+(`{player}` and PlaceholderAPI filled), when it plays to the end, or also after a
+skip with `always`. A preview runs neither. A chained portable scene plays at
+the same place when the first was played away from home.
 
 ## Triggers
 
@@ -89,10 +109,47 @@ A scene can start on its own (set in the editor):
 - **region**: a player walks into a box inside the area;
 - **join**: a player joins the server;
 - **entity**: a player right-clicks an entity with the scoreboard tag
-  `cutscene:<scene id>` (`/tag @e[type=villager,limit=1,sort=nearest] add cutscene:intro`).
+  `cutscene:<scene id>` (`/tag @e[type=villager,limit=1,sort=nearest] add cutscene:intro`);
+- **block**: a player right-clicks a block inside a box of the area;
+- **world**: a player arrives in a world (the area's, unless it names one);
+- **respawn**: a player respawns after dying;
+- **advancement**: a player earns an advancement (`minecraft:story/mine_diamond`);
+- **item**: a player right-clicks holding an item (`minecraft:compass` or a content id);
+- **npc**: a player right-clicks a Citizens NPC, by id or name (needs Citizens);
+- **mythic**: a MythicMobs mob of a type spawns, for everyone within `radius` (needs MythicMobs).
 
-Each can be once per player (remembered in `data/seen.yml`), for the player
-alone or everybody near them, and need a permission.
+Each can be once per player (remembered in `data/seen.yml`) or have a cooldown
+(`data/cooldowns.yml`), be for the player alone or everybody near them, and need
+a permission. A portable scene's trigger can play it **at** the player or at
+what set it off (the entity, block or NPC clicked, the mob that spawned).
+
+## Branches, placeholders and languages
+
+A **branch** event tests a condition for the first viewer and jumps to a marker:
+`perm:<node>`, `tag:<tag>`, `seen:<scene>` (watched to the end, `data/watched.yml`),
+`world:<name>`, `holding:<item>`, or a comparison over placeholders
+(`%vault_eco_balance% >= 100`, `==` `!=` `>=` `<=` `>` `<` `contains`), joined with
+`&&` and `||`, `!` to negate and brackets to group.
+
+Subtitles, titles, HUD values and commands fill `{player}`, values other plugins
+set through RP Engine, and PlaceholderAPI's placeholders when it is installed.
+Subtitles and titles can carry `translations` keyed by the game's locale code
+(`es_es`) or a language (`es`); each viewer sees their client's.
+
+## Recording in game
+
+```
+/cutscene record <scene> <actor>             into an actor (made as an NPC with your skin if new)
+/cutscene record <scene> camera:<id>         into a camera, from your eyes
+        [from:<seconds>] [for:<seconds>]     where it starts in the scene, and the most it runs (30 s)
+/cutscene record stop | cancel               keep or drop the take
+```
+
+After a three-second countdown your movement, facing, crouching, swings and held
+items are sampled every tick, thinned to the keys that matter, and written over
+that stretch of the actor's or camera's path; the rest of the scene is left as
+it was. It is refused while the editor is open on the scene, whose next Send
+would replace it.
 
 ## Dialogs in a scene
 
@@ -115,6 +172,9 @@ scene also carries on when the dialog closes from the server's side, or after
 | `cutscenes.edit` | op | opening the editor |
 | `cutscenes.play` | op | playing a scene for yourself |
 | `cutscenes.play.others` | op | for anybody else |
+| `cutscenes.play.at` | op | a portable scene somewhere else (`at:`) |
+| `cutscenes.record` | op | `/cutscene record` |
+| `cutscenes.stats`, `.stats.reset` | op | `/cutscene stats`, and forgetting the counts |
 | `cutscenes.stop` | op | stopping your own scene (also skips one that may not be skipped) |
 | `cutscenes.stop.others` | op | stopping somebody else's, or all |
 | `cutscenes.skip`, `cutscenes.jump` | everybody | while watching |
@@ -145,4 +205,7 @@ plugins/RPECutscenes/
   scenes/<id>.json    one scene each (Studio's scene format; edit by hand if you like)
   stranded/           viewers to put back after a crash
   data/seen.yml       which once-only triggers each player has used up
+  data/cooldowns.yml  when each trigger with a cooldown last fired for each player
+  data/stats.yml      how each scene has been watched
+  data/watched.yml    which scenes each player has watched to the end
 ```

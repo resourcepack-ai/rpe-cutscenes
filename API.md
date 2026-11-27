@@ -13,6 +13,7 @@ cutscenes.ids();                                       // every scene id, sorted
 cutscenes.scene("intro");                              // Optional<SceneWire.Scene>
 cutscenes.play("intro", List.of(player))               // Optional<CutsceneRun>
         .ifPresent(run -> getLogger().info("playing for " + run.viewers()));
+cutscenes.play("boss_intro", viewers, boss.getLocation()); // a portable scene, at a place
 cutscenes.runOf(player);                               // the run they are watching
 cutscenes.runs();                                      // every run playing
 ```
@@ -21,6 +22,12 @@ cutscenes.runs();                                      // every run playing
 watching a scene leaves it first. It answers empty when there is no such scene,
 its world is not loaded, nobody is left to watch, or a `CutsceneStartEvent`
 listener cancelled it. Main thread.
+
+`play(id, viewers, location)` plays a **portable** scene (one with
+`settings.anchor`, set in the editor's "Play it anywhere") at a place: its
+anchor lands on the location, in its world, and with `anchorTurn` the scene
+turns to the location's yaw. A null location plays it in its own area; a scene
+without an anchor answers empty.
 
 The scene object is the one that plays: read it, do not change it. Its shape
 is the scene file's (`scenes/<id>.json`), documented field by field in
