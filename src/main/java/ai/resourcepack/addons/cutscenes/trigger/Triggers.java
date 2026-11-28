@@ -331,9 +331,11 @@ public final class Triggers implements Listener {
     // ------------------------------------------------------------------ clicks
 
     /**
-     * Not {@code ignoreCancelled}: Citizens cancels the click on every one of
-     * its NPCs (so the game does nothing with it), and an npc trigger has to
-     * see exactly those. A tagged entity still respects a cancelled click.
+     * Not {@code ignoreCancelled}: Citizens cancels the click whenever its
+     * NPCRightClickEvent was cancelled (by another plugin, as quest and shop
+     * plugins do, or by its own name-tag rule on a protected NPC), and an npc
+     * trigger has to fire for those too. A tagged entity still respects a
+     * cancelled click.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
