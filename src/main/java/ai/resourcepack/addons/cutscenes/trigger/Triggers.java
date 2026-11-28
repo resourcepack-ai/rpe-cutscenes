@@ -330,13 +330,18 @@ public final class Triggers implements Listener {
 
     // ------------------------------------------------------------------ clicks
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /**
+     * Not {@code ignoreCancelled}: Citizens cancels the click on every one of
+     * its NPCs (so the game does nothing with it), and an npc trigger has to
+     * see exactly those. A tagged entity still respects a cancelled click.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
         Entity e = event.getRightClicked();
         Player p = event.getPlayer();
         Location target = e.getLocation();
-        for (String tag : e.getScoreboardTags()) {
+        for (String tag : event.isCancelled() ? java.util.Set.<String>of() : e.getScoreboardTags()) {
             if (!tag.startsWith("cutscene:")) continue;
             String id = tag.substring("cutscene:".length());
             for (Armed a : armed(Kind.ENTITY)) {

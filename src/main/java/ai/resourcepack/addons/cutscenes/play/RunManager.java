@@ -229,6 +229,17 @@ public final class RunManager implements Cutscenes, Listener {
         if (r != null && !r.switching) event.setCancelled(true);
     }
 
+    /**
+     * An actor never catches fire on its own: a zombie or a skeleton in a
+     * daytime scene would burn in the sun, which it does as a real mob with
+     * its AI off. One that should burn says so ({@code onFire}), which is
+     * visual fire and never this event.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onCombust(org.bukkit.event.entity.EntityCombustEvent event) {
+        if (Stage.isOurs(event.getEntity())) event.setCancelled(true);
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onGameMode(PlayerGameModeChangeEvent event) {
         Run r = byViewer.get(event.getPlayer().getUniqueId());
