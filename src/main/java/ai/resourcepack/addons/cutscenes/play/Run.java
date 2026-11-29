@@ -763,7 +763,11 @@ public final class Run implements CutsceneRun, Cast.Context {
         Optional<SoundInfo> info = engine.sounds().info(id);
         if (info.isPresent()) event = info.get().event();
         for (Player p : viewers) {
-            p.playSound(at != null ? at : p.getLocation(), event, SoundCategory.MASTER, (float) volume, (float) pitch);
+            // With no place, the sound rides the viewer, so a cut to another camera mid-line
+            // does not leave it behind: played at their location, a mono voice line faded out
+            // or stopped when the camera moved away.
+            if (at != null) p.playSound(at, event, SoundCategory.MASTER, (float) volume, (float) pitch);
+            else p.playSound(p, event, SoundCategory.MASTER, (float) volume, (float) pitch);
         }
     }
 
