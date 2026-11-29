@@ -178,7 +178,12 @@ public final class CutscenesPlugin extends JavaPlugin {
     private void tellUpdate(Player player, UpdateCheck.Update update) {
         Component line = messages.component("update", "latest", update.latest(), "running", update.running())
                 .append(Component.space())
-                .append(messages.component("update-link").clickEvent(ClickEvent.openUrl(update.url())));
+                .append(messages.component("update-link").clickEvent(ClickEvent.openUrl(update.url())))
+                // Our Discord beside the download: where release notes and help are.
+                .append(Component.text(" · ", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY))
+                .append(Component.text("Discord", net.kyori.adventure.text.format.TextColor.color(0x8c9eff))
+                        .decorate(net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                        .clickEvent(ClickEvent.openUrl(ai.resourcepack.common.banner.StartupBanner.DISCORD)));
         Text.send(player, line);
     }
 

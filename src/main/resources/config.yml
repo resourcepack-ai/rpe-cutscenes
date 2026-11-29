@@ -160,4 +160,4 @@ messages:
   reloaded: "{prefix} <#e8eaed>Reloaded: {scenes} scene(s)."
 
   update: "{prefix} <#e8eaed>RPE Cutscenes <#ffd23f>{latest}</#ffd23f> is out (this server has {running})."
-  update-link: "<#3670f8><u>Get it</u></#3670f8>"
+  update-link: "<#3670f8><u>Update</u></#3670f8>"
