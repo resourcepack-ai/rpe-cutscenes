@@ -46,6 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Scenes that start on their own. Each trigger kind is a list of armed
@@ -92,6 +93,8 @@ public final class Triggers implements Listener {
     private final Map<UUID, Set<String>> inside = new ConcurrentHashMap<>();
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private volatile Map<Kind, List<Armed>> armed = new EnumMap<>(Kind.class);
+    /** Per file, the newest text not yet written: see {@link #write}. */
+    private final Map<String, AtomicReference<String>> unwritten = new ConcurrentHashMap<>();
     private Listener mythicListener;
 
     public Triggers(CutscenesPlugin plugin) {
@@ -546,15 +549,35 @@ public final class Triggers implements Listener {
     }
 
     private void saveCooldownsNow() {
-        writeNow(cooldownFile, cooldownText());
+        unwritten(cooldownFile).set(cooldownText());
+        flush(cooldownFile);
     }
 
+    /**
+     * Writes off the main thread, newest text last. Two triggers firing at once
+     * used to start two writes of one file that raced each other, so an older
+     * copy could land last and a "once" scene play again after a restart. Each
+     * write now takes whatever is newest at the moment it holds the file.
+     */
     private void write(File f, String text) {
+        boolean idle = unwritten(f).getAndSet(text) == null;
         if (!plugin.isEnabled()) {
-            writeNow(f, text);
-            return;
+            flush(f);
+        } else if (idle) {
+            Tasks.async(plugin, () -> flush(f));
         }
-        Tasks.async(plugin, () -> writeNow(f, text));
+    }
+
+    private AtomicReference<String> unwritten(File f) {
+        return unwritten.computeIfAbsent(f.getPath(), k -> new AtomicReference<>());
+    }
+
+    private void flush(File f) {
+        AtomicReference<String> slot = unwritten(f);
+        synchronized (slot) {
+            String text = slot.getAndSet(null);
+            if (text != null) writeNow(f, text);
+        }
     }
 
     private void writeNow(File f, String text) {
