@@ -139,6 +139,7 @@ messages:
   cannot-skip: "{prefix} <#ff5c5c>This scene cannot be skipped."
   name-a-marker: "{prefix} <#ff5c5c>Which marker?"
   no-such-marker: "{prefix} <#ff5c5c>This scene has no marker called {marker}."
+  jump-not-offered: "{prefix} <#ff5c5c>A scene moves to a marker when one of its dialogs offers it."
   record-usage: "{prefix} <#ff5c5c>/cutscene record <scene> <actor id|camera:id> [from:<seconds>] [for:<seconds>]"
   record-bad-id: "{prefix} <#ff5c5c>{value} can't be recorded into: an id is letters, digits, _ . and -, and an actor and a camera can't share one."
   record-editor-open: "{prefix} <#ff5c5c>The editor is open on <#ffd23f>{scene}</#ffd23f>, and its next Send would replace the take. Close it first: <#ffd23f>/cutscene edit close</#ffd23f>."

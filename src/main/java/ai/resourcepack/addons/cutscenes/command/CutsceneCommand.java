@@ -576,6 +576,12 @@ public final class CutsceneCommand implements TabExecutor {
             plugin.messages().send(p, "not-watching");
             return;
         }
+        // Only where one of the scene's dialogs offered it (RunManager.takeOffer),
+        // unless this player may move any scene they watch.
+        if (!p.hasPermission("cutscenes.jump.any") && !plugin.runs().takeOffer(p, args[1])) {
+            plugin.messages().send(p, "jump-not-offered");
+            return;
+        }
         if (!run.get().jump(args[1])) plugin.messages().send(p, "no-such-marker", "marker", args[1]);
     }
 

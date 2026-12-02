@@ -155,7 +155,9 @@ would replace it.
 
 A dialog item can **pause** the scene until the viewer answers. Give its
 buttons the command `/cutscene jump <marker>` and the scene carries on from
-that marker. Pressing Escape on a dialog tells the server nothing, so a paused
+that marker. A jump is taken only from a button of the dialog the viewer was
+shown, so nobody can type their way past a branch or to a scene's end;
+`cutscenes.jump.any` (op) lets staff jump anywhere. Pressing Escape on a dialog tells the server nothing, so a paused
 scene also carries on when the dialog closes from the server's side, or after
 `dialog-pause-timeout` seconds (120 by default); holding sneak still skips.
 
@@ -178,6 +180,7 @@ scene also carries on when the dialog closes from the server's side, or after
 | `cutscenes.stop` | op | stopping your own scene (also skips one that may not be skipped) |
 | `cutscenes.stop.others` | op | stopping somebody else's, or all |
 | `cutscenes.skip`, `cutscenes.jump` | everybody | while watching |
+| `cutscenes.jump.any` | op | `/cutscene jump` to any marker, not only one a dialog offered |
 | `cutscenes.reload` | op | re-read `config.yml` and every scene |
 
 ## What it cannot do

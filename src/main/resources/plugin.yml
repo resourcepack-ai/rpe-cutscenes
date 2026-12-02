@@ -34,8 +34,11 @@ permissions:
     description: /cutscene skip - leave the scene you are watching, when it may be skipped.
     default: true
   cutscenes.jump:
-    description: /cutscene jump <marker> - move the scene you are watching to one of its markers.
+    description: /cutscene jump <marker> - move the scene you are watching to a marker one of its dialogs offered (the command its buttons run).
     default: true
+  cutscenes.jump.any:
+    description: /cutscene jump <marker> to any marker of the scene you are watching, offered or not, past branches and to its end.
+    default: op
   cutscenes.admin:
     description: Every staff node. A parent; nothing checks it.
     default: op
@@ -59,6 +62,7 @@ permissions:
       cutscenes.stats.reset: true
       cutscenes.stop: true
       cutscenes.stop.others: true
+      cutscenes.jump.any: true
       cutscenes.reload: true
       cutscenes.update: true
   cutscenes.wand:

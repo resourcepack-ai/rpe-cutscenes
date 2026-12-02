@@ -8,10 +8,12 @@ import ai.resourcepack.addons.cutscenes.api.Cutscenes;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import ai.resourcepack.common.scheduler.Tasks;
+import ai.resourcepack.engine.api.event.DialogClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -29,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -199,8 +202,53 @@ public final class RunManager implements Cutscenes, Listener {
         HandlerList.unregisterAll(this);
     }
 
+    // ------------------------------------------------------------------ jumps a dialog offered
+
+    /**
+     * The marker each player's dialog has just offered: a click on a button
+     * running {@code /cutscene jump <marker>}, which RP Engine recognises as a
+     * click because the dialog that player was shown holds exactly it.
+     * {@code /cutscene jump} is everybody's, because that is what a scene's
+     * dialog buttons run, so without this any viewer could type a jump to a
+     * scene's last marker and skip a scene that may not be skipped, past its
+     * branches, into the commands it runs when it is over.
+     */
+    private final Map<UUID, Offered> offered = new ConcurrentHashMap<>();
+
+    private record Offered(String marker, long at) {}
+
+    /** An offer is for the command the click is about to run, not for later. */
+    private static final long OFFER_MS = 5_000;
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDialogClick(DialogClickEvent event) {
+        String[] words = event.command().trim().split("\\s+");
+        if (words.length != 3 || !"jump".equalsIgnoreCase(words[1]) || !isOurCommand(words[0])) return;
+        offered.put(event.getPlayer().getUniqueId(), new Offered(words[2], System.currentTimeMillis()));
+    }
+
+    private boolean isOurCommand(String label) {
+        String name = label.toLowerCase(Locale.ROOT);
+        int colon = name.indexOf(':');
+        if (colon >= 0) name = name.substring(colon + 1);
+        PluginCommand ours = plugin.getCommand("cutscene");
+        if (ours == null) return false;
+        if (name.equalsIgnoreCase(ours.getName())) return true;
+        for (String alias : ours.getAliases()) {
+            if (name.equalsIgnoreCase(alias)) return true;
+        }
+        return false;
+    }
+
+    /** Whether a dialog has just offered {@code p} a jump to {@code marker}. Used up either way. */
+    public boolean takeOffer(Player p, String marker) {
+        Offered o = offered.remove(p.getUniqueId());
+        return o != null && o.marker().equalsIgnoreCase(marker) && System.currentTimeMillis() - o.at() < OFFER_MS;
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        offered.remove(event.getPlayer().getUniqueId());
         Run r = byViewer.get(event.getPlayer().getUniqueId());
         if (r != null) r.leave(event.getPlayer(), CutsceneEndEvent.Cause.QUIT);
     }
