@@ -222,9 +222,31 @@ public final class RunManager implements Cutscenes, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDialogClick(DialogClickEvent event) {
+        for (String command : clickedCommands(event)) {
+            String[] words = command.trim().split("\\s+");
+            if (words.length != 3 || !"jump".equalsIgnoreCase(words[1]) || !isOurCommand(words[0])) continue;
+            offered.put(event.getPlayer().getUniqueId(), new Offered(words[2], System.currentTimeMillis()));
+        }
+    }
+
+    /**
+     * What the click runs: its command, or for a button with several
+     * ({@code rp run <key>}, which RP Engine then runs one by one without a
+     * click of their own) each of them, read from the dialog by that key.
+     */
+    private List<String> clickedCommands(DialogClickEvent event) {
         String[] words = event.command().trim().split("\\s+");
-        if (words.length != 3 || !"jump".equalsIgnoreCase(words[1]) || !isOurCommand(words[0])) return;
-        offered.put(event.getPlayer().getUniqueId(), new Offered(words[2], System.currentTimeMillis()));
+        if (words.length == 3 && "run".equalsIgnoreCase(words[1])) {
+            String several = plugin.engine().dialogs().info(event.dialog())
+                    .map(info -> info.consoleCommands().get(words[2]))
+                    .orElse(null);
+            if (several != null) {
+                List<String> out = new ArrayList<>();
+                for (String line : several.split("\n")) out.add(line.startsWith("/") ? line.substring(1) : line);
+                return out;
+            }
+        }
+        return List.of(event.command());
     }
 
     private boolean isOurCommand(String label) {
