@@ -942,12 +942,22 @@ public final class Run implements CutsceneRun, Cast.Context {
         ended = true;
         if (timer != null) timer.cancel();
         List<Player> leaving = List.copyOf(viewers);
+        // One viewer whose state will not go back must not leave the rest in
+        // spectator, the actors standing and themselves counted as watching.
         for (Player p : leaving) {
-            putBack(p);
+            try {
+                putBack(p);
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("Could not put " + p.getName() + " back after scene " + scene.id + ": " + e);
+            }
             manager.forget(p);
             if (!preview) plugin.stats().left(scene.id, p.getUniqueId(), cause, tick());
         }
-        afterwards(leaving, cause);
+        try {
+            afterwards(leaving, cause);
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Scene " + scene.id + "'s ending could not run: " + e);
+        }
         debris.clear();
         for (Cast.Member m : members.values()) {
             try {
