@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Recorder implements Listener {
     /** Ticks before a take starts, counted down on screen. */
     private static final int COUNTDOWN = 60;
-    /** A scene's longest, matching validate.ts and SceneCheck. */
+    /** A scene's longest, matching the editor's checks and SceneCheck. */
     private static final int MAX_TICKS = 20 * 60 * 10;
 
     /** What a take is recorded into. */

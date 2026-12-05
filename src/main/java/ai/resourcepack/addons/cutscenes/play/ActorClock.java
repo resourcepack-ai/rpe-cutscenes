@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What an actor is doing at a tick, by the rules Studio's preview animates by
- * ({@code components/cutscene-editor/animate.ts}), so a figure in game shows at
+ * What an actor is doing at a tick, by the rules the cutscene editor's preview
+ * animates by, so a figure in game shows at
  * each tick what it showed in the editor. Pure, like {@link Sampler}: no
  * Bukkit, and asked about any tick at all, which is what makes a seek or a
  * marker jump land on the right pose rather than replaying from the start.

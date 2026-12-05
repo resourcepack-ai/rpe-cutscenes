@@ -2,9 +2,8 @@ package ai.resourcepack.addons.cutscenes.play;
 
 /**
  * The numbers the editor and the addon must agree on that a type cannot say:
- * Studio's {@code lib/cutscene/types.ts} holds the same values, and
- * {@code npm run verify:cutscene} reads these out of this file. Change one,
- * change the other.
+ * the cutscene editor holds the same values, and its checks read these out of
+ * this file. Change one, change the other.
  */
 public final class Gait {
     private Gait() {

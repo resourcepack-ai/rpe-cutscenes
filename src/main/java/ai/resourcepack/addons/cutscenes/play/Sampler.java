@@ -21,11 +21,11 @@ import java.util.function.ToIntFunction;
 /**
  * Where everything in a scene is at a given tick.
  *
- * <p><strong>A line-for-line port of Studio's {@code lib/cutscene/sample.ts}</strong>,
+ * <p><strong>A line-for-line port of the cutscene editor's sampler</strong>,
  * which is the definition: the editor's preview draws from that file and the
  * server plays from this one, so a scene looks in game the way it looked in the
  * editor. Same formulas, same constants, same defaults, in the same order. The
- * test {@code SamplerTest} holds this file to answers the TypeScript wrote
+ * test {@code SamplerTest} holds this file to answers the editor's sampler wrote
  * ({@code src/test/resources/cutscene/sampling.json}); change a rule there,
  * regenerate, and make this pass. Never change a rule here first.
  *

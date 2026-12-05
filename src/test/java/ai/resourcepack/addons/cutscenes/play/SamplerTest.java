@@ -26,10 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Holds {@link Sampler} to Studio's {@code lib/cutscene/sample.ts}.
+ * Holds {@link Sampler} to the cutscene editor's sampler.
  *
  * <p>The shared cases are {@code src/test/resources/cutscene/sampling.json},
- * written by Studio's {@code npm run verify:cutscene} from the TypeScript:
+ * written by the editor's own sampler:
  * {@code {"cases": [{"name", "fn", "input", "expect"}]}}. What each {@code fn}
  * reads from {@code input}, and what it answers:
  *
@@ -55,7 +55,7 @@ class SamplerTest {
     @TestFactory
     Stream<DynamicTest> sharedCases() throws Exception {
         InputStream in = SamplerTest.class.getResourceAsStream("/cutscene/sampling.json");
-        assumeTrue(in != null, "cutscene/sampling.json is not there yet (Studio's npm run verify:cutscene writes it)");
+        assumeTrue(in != null, "cutscene/sampling.json is not there yet (the editor's sampler writes it)");
         JsonObject root;
         try (in) {
             root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();

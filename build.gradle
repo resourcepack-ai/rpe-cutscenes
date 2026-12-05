@@ -49,14 +49,10 @@ repositories {
 //   3. the released RP Engine this addon needs, downloaded once from
 //      cdn.resourcepack.ai into .gradle/rp-engine/ and checked against its SHA-256.
 // The released one is ENGINE_VERSION, the oldest engine the plugin runs on
-// (CutscenesPlugin.MIN_ENGINE): Puppets, audience binds and Models.move are 0.2.92.
-//
-// ENGINE_SHA256 is the hash of the 0.2.92 jar as built locally on 2026-11-23,
-// before 0.2.92 was published. THE RELEASE MUST RE-CHECK IT against the jar
-// that is actually on the CDN (`sha256sum RPEngine-0.2.92.jar`) and replace it,
-// or a clean checkout without an engine beside it refuses to build.
-def ENGINE_VERSION = '0.2.92'
-def ENGINE_SHA256 = '7ebfd7aa9d0534b0d532ae112e405a86e1c583a235c0fd251ec2b6fadd64b717'
+// (CutscenesPlugin.MIN_ENGINE): Puppets, audience binds and Models.move are first
+// published in 0.2.93, and 0.2.99 takes a puppet away when its chunk unloads.
+def ENGINE_VERSION = '0.2.99'
+def ENGINE_SHA256 = '941b76b16336afa47ddc5d632bc3df247d5bc048bb166e0789b708f2682c36a0'
 def ENGINE_URL = "https://cdn.resourcepack.ai/RPEngine-${ENGINE_VERSION}.jar"
 
 def engineEnv = System.getenv('ENGINE_JAR')

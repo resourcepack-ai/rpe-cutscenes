@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The checks Studio's validate.ts makes, made again on a scene file. */
+/** The checks the cutscene editor makes, made again on a scene file. */
 class SceneCheckTest {
     private static final Gson GSON = new Gson();
 

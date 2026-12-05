@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /**
  * The checks a scene must pass before it is played or written, the same ones
- * Studio's {@code lib/cutscene/validate.ts} makes (and the same limits, by the
+ * the cutscene editor makes (and the same limits, by the
  * same names). Studio checks what its editor sends; this end checks again,
  * because a file on a server can be edited by hand and a pulled scene came
  * over the network.

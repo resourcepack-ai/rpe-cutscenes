@@ -38,8 +38,8 @@ import java.util.List;
  * An RP Engine addon, so it may use only {@code ai.resourcepack.engine.api}.
  */
 public final class CutscenesPlugin extends JavaPlugin {
-    /** Puppets, audience binds, Models.move and Models.animationLength are 0.2.92. */
-    static final String MIN_ENGINE = "0.2.92";
+    /** Puppets, audience binds, Models.move and Models.animationLength are first published in 0.2.93; 0.2.99 takes a puppet away when its chunk unloads. */
+    static final String MIN_ENGINE = "0.2.99";
 
     /** The SpigotMC resource id, once it is listed there; 0 turns the update check off. */
     private static final int SPIGOT_RESOURCE = 0;

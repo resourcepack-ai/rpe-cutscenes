@@ -8,7 +8,7 @@ the scene out; nobody outside the scene sees any of it.
 
 ## Installing
 
-1. RP Engine **0.2.92 or newer** on Spigot or Paper **1.21.4 or newer**
+1. RP Engine **0.2.99 or newer** on Spigot or Paper **1.21.4 or newer**
    (people in a scene are RP Engine puppets, which need 1.21.4 and
    `emotes.rigs: true`, the default).
 2. Put `RPE-cutscenes-<version>.jar` in `plugins/` beside `RPEngine.jar` and
@@ -212,3 +212,25 @@ plugins/RPECutscenes/
   data/stats.yml      how each scene has been watched
   data/watched.yml    which scenes each player has watched to the end
 ```
+
+## Building
+
+```bash
+./gradlew build
+```
+
+The jar is `build/libs/RPE-cutscenes-<version>.jar`. The build compiles
+against RP Engine, which it downloads from `cdn.resourcepack.ai` the first time
+and checks against a SHA-256. Set `ENGINE_JAR` to compile against a jar of your
+own. `src/test/resources/cutscene/sampling.json` holds the answers the editor's
+own sampler gives, so the tests keep the server playing a scene exactly as the
+editor previews it.
+
+## Support
+
+Questions and bug reports: [our Discord](https://resourcepack.ai/discord), or
+an issue here.
+
+## Licence
+
+GPL-3.0. See [LICENSE](LICENSE).
