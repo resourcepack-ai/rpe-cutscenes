@@ -182,6 +182,7 @@ scene also carries on when the dialog closes from the server's side, or after
 | `cutscenes.skip`, `cutscenes.jump` | everybody | while watching |
 | `cutscenes.jump.any` | op | `/cutscene jump` to any marker, not only one a dialog offered |
 | `cutscenes.reload` | op | re-read `config.yml` and every scene |
+| `cutscenes.update` | op | told in chat when a newer version is out (`update-check: false` turns the check off) |
 
 ## What it cannot do
 
