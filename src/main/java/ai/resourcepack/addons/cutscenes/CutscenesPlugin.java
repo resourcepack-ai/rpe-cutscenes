@@ -42,7 +42,7 @@ public final class CutscenesPlugin extends JavaPlugin {
     static final String MIN_ENGINE = "0.2.99";
 
     /** The SpigotMC resource id, once it is listed there; 0 turns the update check off. */
-    private static final int SPIGOT_RESOURCE = 0;
+    private static final int SPIGOT_RESOURCE = 141275;
 
     private RPEnginePlugin engine;
     private Settings settings;
