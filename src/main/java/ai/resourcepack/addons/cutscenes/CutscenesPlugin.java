@@ -66,10 +66,11 @@ public final class CutscenesPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        messages = new Messages(this);
         StartupBanner banner = StartupBanner.begin(this)
                 .name("RPE Cutscenes")
                 .addonOf("RP Engine")
-                .tagline("Cutscenes built in a 3D editor, played through their own cameras.")
+                .tagline(Messages.console("tagline"))
                 .docs("https://resourcepack.ai/docs/rp-engine");
         if (SPIGOT_RESOURCE > 0) {
             updates = UpdateCheck.spigot(this, SPIGOT_RESOURCE)
@@ -81,25 +82,24 @@ public final class CutscenesPlugin extends JavaPlugin {
         }
         Plugin found = getServer().getPluginManager().getPlugin("RPEngine");
         if (!(found instanceof RPEnginePlugin rp)) {
-            getLogger().severe("RP Engine isn't here, and every actor in a scene is one of its puppets or models. Disabling.");
+            getLogger().severe(Messages.console("engine-missing"));
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         engine = rp;
         String have = rp.getDescription().getVersion();
         if (!atLeast(have, MIN_ENGINE)) {
-            getLogger().severe("RPE Cutscenes needs RP Engine " + MIN_ENGINE + " or newer, and this server has " + have
-                    + ". Update it from https://resourcepack.ai/rp-engine and restart. Disabling.");
+            getLogger().severe(Messages.console("engine-too-old", "needed", MIN_ENGINE, "running", have));
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         try {
             if (AddonContent.install(this, engine, "cutscenes")) {
-                banner.ok("Content", "Installed into RP Engine, which reloaded once");
+                banner.ok("Content", Messages.console("content-installed"));
                 engine.reload();
             }
         } catch (Exception e) {
-            getLogger().severe("Could not install the cutscenes content: " + e.getMessage());
+            getLogger().severe(Messages.console("content-not-installed", "error", e.getMessage()));
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -108,7 +108,6 @@ public final class CutscenesPlugin extends JavaPlugin {
         getConfig().options().copyDefaults(true);
         saveConfig();
         settings = new Settings(getConfig(), getLogger());
-        messages = new Messages(getConfig());
         stranded = new Stranded(getDataFolder().toPath().resolve("stranded"), getLogger());
         scenes = new Scenes(getDataFolder().toPath().resolve("scenes"), getLogger());
         List<String> problems = scenes.load();
@@ -138,11 +137,10 @@ public final class CutscenesPlugin extends JavaPlugin {
         wandTimer = Tasks.globalTimer(this, selections::drawHeld, 10L, 10L);
 
         int n = scenes.ids().size();
-        banner.ok("Scenes", n == 0 ? "None yet. /cutscene wand, select an area, /cutscene create <id>"
-                : n + (n == 1 ? " scene" : " scenes") + ". /cutscene edit <id> opens the editor");
-        if (!problems.isEmpty()) banner.warn("Scenes", problems.size() + " would not load; see above");
+        banner.ok("Scenes", n == 0 ? Messages.console("scenes-none") : Messages.console("scenes-ready", "count", n));
+        if (!problems.isEmpty()) banner.warn("Scenes", Messages.console("scenes-not-loaded", "count", problems.size()));
         if (!engine.puppets().available()) {
-            banner.warn("Puppets", "RP Engine cannot stand puppets up here (Minecraft 1.21.4+, emotes.rigs on); people in scenes will be missing");
+            banner.warn("Puppets", Messages.console("no-puppets"));
         }
         if (updates != null) updates.start();
         banner.print();
@@ -166,9 +164,9 @@ public final class CutscenesPlugin extends JavaPlugin {
 
     /** {@code /cutscene reload}: config, scenes, triggers and skins again. */
     public void reloadEverything() {
+        messages = new Messages(this);
         reloadConfig();
         settings = new Settings(getConfig(), getLogger());
-        messages = new Messages(getConfig());
         scenes.load();
         triggers.rebuild();
         runs.load();
@@ -198,7 +196,7 @@ public final class CutscenesPlugin extends JavaPlugin {
                 }
             }
         }
-        if (n > 0) getLogger().info("Removed " + n + " stray cutscene entit" + (n == 1 ? "y" : "ies") + ".");
+        if (n > 0) getLogger().info(Messages.console("strays", "count", n));
     }
 
     static boolean atLeast(String have, String need) {

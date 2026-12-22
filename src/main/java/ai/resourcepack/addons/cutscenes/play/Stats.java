@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
@@ -201,7 +202,7 @@ public final class Stats {
             Files.writeString(part.toPath(), text);
             Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ex) {
-            plugin.getLogger().warning("Could not write " + f.getName() + ": " + ex.getMessage());
+            plugin.getLogger().warning(Messages.console("file-not-written", "file", f.getName(), "error", ex.getMessage()));
         }
     }
 }

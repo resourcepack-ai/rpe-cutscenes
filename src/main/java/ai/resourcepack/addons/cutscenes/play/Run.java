@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
 import ai.resourcepack.addons.cutscenes.api.CutsceneEvent;
@@ -158,8 +159,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                 saved.put(p.getUniqueId(), plugin.stranded().save(p, scene.id));
                 viewers.add(p);
             } catch (IOException e) {
-                plugin.getLogger().warning("Could not save " + p.getName() + "'s state, so they are not taken into "
-                        + scene.id + ": " + e.getMessage());
+                plugin.getLogger().warning(Messages.console("viewer-not-saved", "player", p.getName(), "scene", scene.id, "error", e.getMessage()));
                 plugin.messages().send(p, "play-state-failed");
             }
         }
@@ -179,7 +179,7 @@ public final class Run implements CutsceneRun, Cast.Context {
             }
         }
         if (cameras.isEmpty()) {
-            plugin.getLogger().warning("Scene " + scene.id + " has no camera; its viewers watch from the middle of the area.");
+            plugin.getLogger().warning(Messages.console("no-camera", "scene", scene.id));
             cameras.put("", Stage.display(plugin, centre(), viewers));
         }
         live = Sampler.liveCamera(scene, 0);
@@ -269,7 +269,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                 try {
                     m.update(tick, jumped);
                 } catch (RuntimeException e) {
-                    plugin.getLogger().warning("Actor " + m.actor.id + " in " + scene.id + ": " + e);
+                    plugin.getLogger().warning(Messages.console("actor-failed", "actor", m.actor.id, "scene", scene.id, "error", e));
                     m.failed = true;
                 }
             }
@@ -483,7 +483,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                 try {
                     data = Bukkit.createBlockData(e.value);
                 } catch (IllegalArgumentException ex) {
-                    plugin.getLogger().warning("Scene " + scene.id + ": '" + e.value + "' is not block data.");
+                    plugin.getLogger().warning(Messages.console("bad-block", "scene", scene.id, "value", e.value));
                     return;
                 }
                 show(at.getBlock().getLocation(), data);
@@ -498,7 +498,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                     for (Player p : viewers) p.setPlayerTime(Math.floorMod(time, 24000L), false);
                     timeChanged = true;
                 } catch (NumberFormatException ex) {
-                    plugin.getLogger().warning("Scene " + scene.id + ": time '" + e.value + "' is not a number.");
+                    plugin.getLogger().warning(Messages.console("bad-time", "scene", scene.id, "value", e.value));
                 }
             }
             case "weather" -> {
@@ -543,12 +543,12 @@ public final class Run implements CutsceneRun, Cast.Context {
         if (marker == null || marker.isBlank()) return;
         Marker target = marker(marker);
         if (target == null) {
-            plugin.getLogger().warning("Scene " + scene.id + ": a branch names the marker '" + marker + "', which it does not have.");
+            plugin.getLogger().warning(Messages.console("branch-no-marker", "scene", scene.id, "marker", marker));
             return;
         }
         if (target.t == e.t) {
             // Jumping onto its own tick would run it again every tick.
-            plugin.getLogger().warning("Scene " + scene.id + ": the branch at tick " + e.t + " jumps to its own tick; ignored.");
+            plugin.getLogger().warning(Messages.console("branch-to-itself", "scene", scene.id, "tick", e.t));
             return;
         }
         jump(marker);
@@ -604,7 +604,7 @@ public final class Run implements CutsceneRun, Cast.Context {
         NamespacedKey key = NamespacedKey.fromString(e.id.trim().toLowerCase(Locale.ROOT));
         PotionEffectType type = key == null ? null : Registry.EFFECT.get(key);
         if (type == null) {
-            plugin.getLogger().warning("Scene " + scene.id + ": '" + e.id + "' is not a potion effect.");
+            plugin.getLogger().warning(Messages.console("bad-effect", "scene", scene.id, "effect", e.id));
             return;
         }
         int length = e.length != null && e.length > 0 ? e.length : 100;
@@ -655,7 +655,7 @@ public final class Run implements CutsceneRun, Cast.Context {
         org.bukkit.block.Block b = at.getBlock();
         BlockData now = shown.getOrDefault(b.getLocation(), b.getBlockData());
         if (!(now instanceof Openable o)) {
-            plugin.getLogger().warning("Scene " + scene.id + ": the open event at tick " + e.t + " is not on a door, trapdoor or gate.");
+            plugin.getLogger().warning(Messages.console("nothing-to-open", "scene", scene.id, "tick", e.t));
             return;
         }
         String how = e.value == null ? "toggle" : e.value.toLowerCase(Locale.ROOT);
@@ -890,7 +890,7 @@ public final class Run implements CutsceneRun, Cast.Context {
                     if (p.isOnline() && manager.runOfInternal(p).isEmpty()) still.add(p);
                 }
                 if (!still.isEmpty() && manager.playNext(a.scene.trim(), still, playedAt).isEmpty()) {
-                    plugin.getLogger().warning("Scene " + scene.id + " is followed by '" + a.scene + "', which could not play.");
+                    plugin.getLogger().warning(Messages.console("next-not-played", "scene", scene.id, "next", a.scene));
                 }
             }
         }, 1L);
@@ -948,7 +948,7 @@ public final class Run implements CutsceneRun, Cast.Context {
             try {
                 putBack(p);
             } catch (RuntimeException e) {
-                plugin.getLogger().warning("Could not put " + p.getName() + " back after scene " + scene.id + ": " + e);
+                plugin.getLogger().warning(Messages.console("viewer-not-put-back", "player", p.getName(), "scene", scene.id, "error", e));
             }
             manager.forget(p);
             if (!preview) plugin.stats().left(scene.id, p.getUniqueId(), cause, tick());
@@ -956,7 +956,7 @@ public final class Run implements CutsceneRun, Cast.Context {
         try {
             afterwards(leaving, cause);
         } catch (RuntimeException e) {
-            plugin.getLogger().warning("Scene " + scene.id + "'s ending could not run: " + e);
+            plugin.getLogger().warning(Messages.console("ending-failed", "scene", scene.id, "error", e));
         }
         debris.clear();
         for (Cast.Member m : members.values()) {

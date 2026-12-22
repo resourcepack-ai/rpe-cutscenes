@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.record;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
 import ai.resourcepack.addons.cutscenes.text.Text;
@@ -195,22 +196,22 @@ public final class Recorder implements Listener {
         if (take.target.camera() != null) {
             SceneWire.Camera cam = camera(scene, take.target.camera());
             if (cam == null) {
-                if (!take.target.create()) throw new IllegalStateException("there is no camera called " + take.target.camera());
+                if (!take.target.create()) throw new IllegalStateException(Messages.line("no-such-camera", "camera", take.target.camera()));
                 cam = new SceneWire.Camera();
                 cam.id = take.target.camera();
-                cam.name = "Recorded camera";
+                cam.name = Messages.line("recorded-camera");
                 cam.path = new ArrayList<>();
                 if (scene.cameras == null) scene.cameras = new ArrayList<>();
                 scene.cameras.add(cam);
             }
             cam.smooth = false;
             cam.path = Takes.splice(cam.path, keys, start, end);
-            return "camera " + cam.id;
+            return Messages.line("into-camera", "camera", cam.id);
         }
 
         SceneWire.Actor actor = actor(scene, take.target.actor());
         if (actor == null) {
-            if (!take.target.create()) throw new IllegalStateException("there is no actor called " + take.target.actor());
+            if (!take.target.create()) throw new IllegalStateException(Messages.line("no-such-actor", "actor", take.target.actor()));
             actor = new SceneWire.Actor();
             actor.id = take.target.actor();
             actor.name = take.player.getName();
@@ -297,7 +298,7 @@ public final class Recorder implements Listener {
             actor.look.add(back);
             actor.look.sort((a, b) -> Integer.compare(a.t, b.t));
         }
-        return "actor " + actor.id;
+        return Messages.line("into-actor", "actor", actor.id);
     }
 
     private static SceneWire.Clip sneak(int t, int length) {

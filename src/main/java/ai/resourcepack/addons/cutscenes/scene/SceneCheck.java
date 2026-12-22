@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.scene;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.play.Gait;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -64,12 +65,12 @@ public final class SceneCheck {
     }
 
     private static String keysOk(JsonElement keys, String where) {
-        if (keys == null || !keys.isJsonArray()) return where + " needs a list of keys";
+        if (keys == null || !keys.isJsonArray()) return Messages.line("no-keys", "id", where);
         JsonArray a = keys.getAsJsonArray();
-        if (a.size() > MAX_KEYS) return where + " has too many keys";
+        if (a.size() > MAX_KEYS) return Messages.line("too-many-keys", "id", where);
         for (JsonElement k : a) {
             if (!k.isJsonObject() || !tick(k.getAsJsonObject().get("t")) || !vec(k.getAsJsonObject().get("pos"))) {
-                return where + " has a key without a time and a position";
+                return Messages.line("bad-key", "id", where);
             }
         }
         return null;
@@ -87,60 +88,60 @@ public final class SceneCheck {
      * @return null when it is fine, else the sentence to refuse it with
      */
     public static String check(JsonElement raw, String id) {
-        if (raw == null || !raw.isJsonObject()) return "A scene is an object";
+        if (raw == null || !raw.isJsonObject()) return Messages.line("not-a-scene");
         JsonObject s = raw.getAsJsonObject();
         if (!number(s.get("format")) || s.get("format").getAsDouble() != Gait.SCENE_FORMAT) {
-            return "This addon reads scene format " + Gait.SCENE_FORMAT;
+            return Messages.line("wrong-format", "format", Gait.SCENE_FORMAT);
         }
-        if (id != null && !id.equals(str(s, "id"))) return "That is not this scene (its id is not " + id + ")";
-        if (!tick(s.get("length")) || s.get("length").getAsDouble() < 1) return "A scene is 1 tick to 10 minutes long";
+        if (id != null && !id.equals(str(s, "id"))) return Messages.line("wrong-scene", "scene", id);
+        if (!tick(s.get("length")) || s.get("length").getAsDouble() < 1) return Messages.line("bad-length");
         JsonElement areaEl = s.get("area");
-        if (areaEl == null || !areaEl.isJsonObject()) return "A scene needs its area";
+        if (areaEl == null || !areaEl.isJsonObject()) return Messages.line("no-area");
         JsonObject area = areaEl.getAsJsonObject();
-        if (str(area, "world") == null || !vec(area.get("min")) || !vec(area.get("max"))) return "A scene needs its area";
+        if (str(area, "world") == null || !vec(area.get("min")) || !vec(area.get("max"))) return Messages.line("no-area");
         JsonElement settings = s.get("settings");
-        if (settings == null || !settings.isJsonObject()) return "A scene needs its settings";
+        if (settings == null || !settings.isJsonObject()) return Messages.line("no-settings");
         for (String list : LISTS) {
             JsonElement l = s.get(list);
-            if (l == null || !l.isJsonArray()) return "A scene needs a list of " + list;
+            if (l == null || !l.isJsonArray()) return Messages.line("no-list", "list", list);
         }
         JsonArray actors = s.getAsJsonArray("actors");
         JsonArray cameras = s.getAsJsonArray("cameras");
-        if (actors.size() > MAX_ACTORS) return "A scene holds at most " + MAX_ACTORS + " actors";
-        if (cameras.size() > MAX_CAMERAS) return "A scene holds at most " + MAX_CAMERAS + " cameras";
+        if (actors.size() > MAX_ACTORS) return Messages.line("too-many-actors", "most", MAX_ACTORS);
+        if (cameras.size() > MAX_CAMERAS) return Messages.line("too-many-cameras", "most", MAX_CAMERAS);
         Set<String> ids = new HashSet<>();
         for (JsonElement ae : actors) {
-            if (!ae.isJsonObject()) return "Every actor needs an id";
+            if (!ae.isJsonObject()) return Messages.line("actor-no-id");
             JsonObject a = ae.getAsJsonObject();
             String aid = str(a, "id");
-            if (aid == null || !ID.matcher(aid).matches()) return "Every actor needs an id";
-            if (!ids.add(aid)) return "Two things are called " + aid;
-            String bad = keysOk(a.get("path"), "Actor " + aid);
+            if (aid == null || !ID.matcher(aid).matches()) return Messages.line("actor-no-id");
+            if (!ids.add(aid)) return Messages.line("same-id", "id", aid);
+            String bad = keysOk(a.get("path"), aid);
             if (bad != null) return bad;
             JsonElement clips = a.get("clips");
             if (clips == null || !clips.isJsonArray() || clips.getAsJsonArray().size() > MAX_ITEMS) {
-                return "Actor " + aid + " has too many clips";
+                return Messages.line("too-many-clips", "id", aid);
             }
             for (JsonElement c : clips.getAsJsonArray()) {
                 if (!c.isJsonObject() || !tick(c.getAsJsonObject().get("t")) || str(c.getAsJsonObject(), "kind") == null) {
-                    return "Actor " + aid + " has a clip without a time";
+                    return Messages.line("bad-clip", "id", aid);
                 }
             }
         }
         for (JsonElement ce : cameras) {
-            if (!ce.isJsonObject()) return "Every camera needs an id";
+            if (!ce.isJsonObject()) return Messages.line("camera-no-id");
             JsonObject c = ce.getAsJsonObject();
             String cid = str(c, "id");
-            if (cid == null || !ID.matcher(cid).matches()) return "Every camera needs an id";
-            if (!ids.add(cid)) return "Two things are called " + cid;
-            String bad = keysOk(c.get("path"), "Camera " + cid);
+            if (cid == null || !ID.matcher(cid).matches()) return Messages.line("camera-no-id");
+            if (!ids.add(cid)) return Messages.line("same-id", "id", cid);
+            String bad = keysOk(c.get("path"), cid);
             if (bad != null) return bad;
         }
         for (String list : new String[]{"shots", "screen", "events", "markers"}) {
             JsonArray items = s.getAsJsonArray(list);
-            if (items.size() > MAX_ITEMS) return "Too many " + list;
+            if (items.size() > MAX_ITEMS) return Messages.line("too-many", "list", list);
             for (JsonElement item : items) {
-                if (!item.isJsonObject() || !tick(item.getAsJsonObject().get("t"))) return "Something in " + list + " has no time";
+                if (!item.isJsonObject() || !tick(item.getAsJsonObject().get("t"))) return Messages.line("no-time", "list", list);
             }
         }
         return null;

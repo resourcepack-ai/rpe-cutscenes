@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.util;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import org.bukkit.DyeColor;
 import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
@@ -46,7 +47,7 @@ public final class MobLooks {
         } catch (LinkageError | RuntimeException e) {
             done = false;
         }
-        if (!done) log.warning("Actor " + actorId + ": a " + entity.getType().getKey().getKey() + " has no look called '" + variant + "'.");
+        if (!done) log.warning(Messages.console("actor-no-look", "actor", actorId, "entity", entity.getType().getKey().getKey(), "look", variant));
     }
 
     private static boolean applyTo(Entity e, String word) {

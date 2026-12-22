@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.api.CutsceneEndEvent;
 import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
@@ -89,7 +90,7 @@ public final class RunManager implements Cutscenes, Listener {
         Optional<Scenes.Entry> entry = plugin.scenes().get(id);
         if (entry.isEmpty()) return Optional.empty();
         if (at != null && !Anchor.portable(entry.get().scene())) {
-            plugin.getLogger().warning("Scene " + id + " has no anchor, so it only plays in its own area.");
+            plugin.getLogger().warning(Messages.console("no-anchor", "scene", id));
             return Optional.empty();
         }
         return start(entry.get().scene(), viewers, at, false, null).map(r -> r);
@@ -125,8 +126,7 @@ public final class RunManager implements Cutscenes, Listener {
     private Optional<Run> start(SceneWire.Scene scene, Collection<? extends Player> who, Location at, boolean preview, Set<String> allowed) {
         World world = at != null ? at.getWorld() : scene.area == null ? null : Bukkit.getWorld(scene.area.world);
         if (world == null) {
-            plugin.getLogger().warning("Scene " + scene.id + " plays in " + (scene.area == null ? "no world" : scene.area.world)
-                    + ", which is not loaded.");
+            plugin.getLogger().warning(Messages.console("world-not-loaded", "scene", scene.id, "value", (scene.area == null ? "?" : scene.area.world)));
             return Optional.empty();
         }
         List<Player> viewers = new ArrayList<>();

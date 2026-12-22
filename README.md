@@ -181,7 +181,7 @@ scene also carries on when the dialog closes from the server's side, or after
 | `cutscenes.stop.others` | op | stopping somebody else's, or all |
 | `cutscenes.skip`, `cutscenes.jump` | everybody | while watching |
 | `cutscenes.jump.any` | op | `/cutscene jump` to any marker, not only one a dialog offered |
-| `cutscenes.reload` | op | re-read `config.yml` and every scene |
+| `cutscenes.reload` | op | re-read `config.yml`, `messages.yml` and every scene |
 | `cutscenes.update` | op | told in chat when a newer version is out (`update-check: false` turns the check off) |
 
 ## What it cannot do
@@ -205,7 +205,8 @@ scene also carries on when the dialog closes from the server's side, or after
 
 ```
 plugins/RPECutscenes/
-  config.yml          sizes, the wand, the editor's address, subtitles, every message
+  config.yml          sizes, the wand, the editor's address, subtitles
+  messages.yml        everything the plugin says, to translate or reword
   scenes/<id>.json    one scene each (Studio's scene format; edit by hand if you like)
   stranded/           viewers to put back after a crash
   data/seen.yml       which once-only triggers each player has used up

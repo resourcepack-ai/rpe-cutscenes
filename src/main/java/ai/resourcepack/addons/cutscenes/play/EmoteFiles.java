@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import com.google.gson.Gson;
@@ -49,7 +50,7 @@ public final class EmoteFiles {
         try (InputStream in = plugin.getResource("content/cutscenes/emotes/cutscenes.json")) {
             if (in != null) read(JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)), out);
         } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("Could not read the built-in emotes: " + e.getMessage());
+            plugin.getLogger().warning(Messages.console("emotes-not-read", "error", e.getMessage()));
         }
         return out;
     }

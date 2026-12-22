@@ -1,49 +1,61 @@
 package ai.resourcepack.addons.cutscenes.text;
 
+import ai.resourcepack.common.text.MessagesFile;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.plugin.Plugin;
+
+import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
- * Every player-facing line, from {@code messages:} in config.yml, MiniMessage
- * with {@code {name}} placeholders. A key the server's file lacks falls back to
- * the default in the jar, so an old config never shows a raw key.
+ * Every word the plugin says, out of {@code messages.yml}: {@code players} is
+ * what it sends and shows people, {@code problems} the reasons that go into
+ * those, and {@code console} the log. The words are in that file and nowhere in
+ * the code; a line the server's copy does not have is the English one from the
+ * jar.
+ *
+ * <p>MiniMessage, with {@code {name}} placeholders filled from the pairs each
+ * call passes. A value is escaped before it goes in: a scene id or a player
+ * name is never markup.
+ *
+ * <p>A key without a section is one of {@code players}.
  */
 public final class Messages {
-    private final ConfigurationSection own;
-    private final ConfigurationSection defaults;
 
-    public Messages(FileConfiguration config) {
-        this.own = config.getConfigurationSection("messages");
-        this.defaults = config.getDefaults() == null ? null : config.getDefaults().getConfigurationSection("messages");
+    /** Where the words were before they had a file of their own. */
+    private static final Map<String, String> MOVED = Map.of("messages", "players", "messages.prefix", "prefix");
+
+    /** Reads the server's messages.yml. Before config.yml, which older versions kept the words in. */
+    public Messages(Plugin plugin) {
+        ai.resourcepack.common.text.Messages.format(UnaryOperator.identity(), Text.MM::escapeTags);
+        MessagesFile.load(plugin.getDataFolder().toPath(), MOVED, plugin.getLogger()::warning);
     }
 
-    public String raw(String key) {
-        String s = own == null ? null : own.getString(key);
-        if (s == null && defaults != null) s = defaults.getString(key);
-        return s == null ? key : s;
+    /** A message as MiniMessage, its placeholders filled with escaped values. */
+    public String raw(String key, Object... values) {
+        return ai.resourcepack.common.text.Messages.get("players." + key, values);
     }
 
-    /** The line, with each value escaped: a scene id or a player name is never markup. */
-    public Component component(String key, String... pairs) {
-        return Text.mm(fill(key, pairs));
+    /** The line as a component. */
+    public Component component(String key, Object... values) {
+        return Text.mm(raw(key, values));
     }
 
-    public void send(CommandSender to, String key, String... pairs) {
-        if (to == null) return;
-        String s = raw(key);
-        if (s.isEmpty()) return;
-        Text.send(to, component(key, pairs));
+    public void send(CommandSender to, String key, Object... values) {
+        if (to == null || raw(key).isEmpty()) return;
+        Text.send(to, component(key, values));
     }
 
-    private String fill(String key, String... pairs) {
-        String s = raw(key);
-        if (s.contains("{prefix}") && !key.equals("prefix")) s = s.replace("{prefix}", raw("prefix"));
-        for (int i = 0; i + 1 < pairs.length; i += 2) {
-            String value = pairs[i + 1] == null ? "" : pairs[i + 1];
-            s = s.replace("{" + pairs[i] + "}", Text.MM.escapeTags(value));
-        }
-        return s;
+    /** One of {@code problems} as plain words, to go into another message as a value. */
+    public static String line(String key, Object... values) {
+        return PlainTextComponentSerializer.plainText()
+                .serialize(Text.mm(ai.resourcepack.common.text.Messages.get("problems." + key, values)));
+    }
+
+    /** A line for the console. */
+    public static String console(String key, Object... values) {
+        return ai.resourcepack.common.text.Messages.get("console." + key, values);
     }
 }

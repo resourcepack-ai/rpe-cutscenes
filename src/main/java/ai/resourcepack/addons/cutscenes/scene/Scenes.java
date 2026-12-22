@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.scene;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -78,13 +79,13 @@ public final class Scenes {
         }
         scenes.clear();
         scenes.putAll(fresh);
-        for (String p : problems) log.warning("Scene not loaded: " + p);
+        for (String p : problems) log.warning(Messages.console("scene-not-loaded", "problem", p));
         return problems;
     }
 
     private static Entry read(Path file, String id) throws IOException {
         if (!SceneCheck.SCENE_ID.matcher(id).matches()) {
-            throw new IOException("a scene's file name is its id: a-z, 0-9, _ and -");
+            throw new IOException(Messages.line("bad-file-name"));
         }
         JsonElement raw = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));
         return parse(raw, id);
@@ -99,7 +100,7 @@ public final class Scenes {
         try {
             scene = GSON.fromJson(json, SceneWire.Scene.class);
         } catch (RuntimeException e) {
-            throw new IOException("a field has the wrong type: " + e.getMessage());
+            throw new IOException(Messages.line("wrong-type", "error", e.getMessage()));
         }
         return new Entry(scene, json);
     }

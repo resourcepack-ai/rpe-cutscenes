@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.command;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.api.CutsceneRun;
 import ai.resourcepack.addons.cutscenes.area.Selections;
@@ -284,7 +285,8 @@ public final class CutsceneCommand implements TabExecutor {
     private void edit(CommandSender sender, String[] args) {
         if (args.length >= 2 && args[1].equalsIgnoreCase("close")) {
             int n = plugin.edits().close(sender);
-            plugin.messages().send(sender, n == 0 ? "edit-none-open" : "edit-closed", "count", String.valueOf(n));
+            if (n == 0) plugin.messages().send(sender, "edit-none-open");
+            else plugin.messages().send(sender, "edit-closed", "count", n);
             return;
         }
         if (!plugin.settings().editEnabled()) {
@@ -647,7 +649,7 @@ public final class CutsceneCommand implements TabExecutor {
                     if (s.actors != null) for (SceneWire.Actor a : s.actors) if (a != null && a.id != null) out.add(a.id);
                     if (s.cameras != null) for (SceneWire.Camera c : s.cameras) if (c != null && c.id != null) out.add("camera:" + c.id);
                 });
-                out.add("<new actor id>");
+                out.add(Messages.line("new-actor"));
             } else {
                 out.add("from:");
                 out.add("for:");

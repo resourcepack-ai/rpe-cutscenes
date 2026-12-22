@@ -31,7 +31,7 @@ public final class Settings {
         editUrl = c.getString("edit.url", "https://studio.resourcepack.ai");
         String style = c.getString("subtitle-style", "actionbar").toLowerCase(Locale.ROOT);
         if (!style.equals("actionbar") && !style.equals("title")) {
-            log.warning("subtitle-style: " + style + " is not actionbar or title. Using actionbar.");
+            log.warning(Messages.console("bad-subtitle-style", "style", style));
             style = "actionbar";
         }
         subtitleStyle = style;
@@ -40,7 +40,7 @@ public final class Settings {
         dialogPauseSeconds = Math.max(5, c.getInt("dialog-pause-timeout", 120));
         Material m = Material.matchMaterial(c.getString("wand.item", "blaze_rod"));
         if (m == null || !m.isItem() || m.isAir()) {
-            log.warning("wand.item is not an item. Using a blaze rod.");
+            log.warning(Messages.console("bad-wand-item"));
             m = Material.BLAZE_ROD;
         }
         wand = m;

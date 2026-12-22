@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.trigger;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.play.Anchor;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
@@ -179,8 +180,7 @@ public final class Triggers implements Listener {
         if (at == null || at.equals("home")) return null;
         if (!Anchor.portable(a.scene())) {
             if (warned.add(a.key())) {
-                plugin.getLogger().warning("Scene " + a.scene().id + "'s trigger " + (a.index() + 1) + " plays it at the "
-                        + at + ", but the scene has no anchor. It plays in its own area until it has one.");
+                plugin.getLogger().warning(Messages.console("trigger-no-anchor", "scene", a.scene().id, "trigger", a.index() + 1, "place", at));
             }
             return null;
         }
@@ -434,7 +434,7 @@ public final class Triggers implements Listener {
         }
         if (mythicListener != null) return;
         if (Bukkit.getPluginManager().getPlugin("MythicMobs") == null) {
-            plugin.getLogger().warning("A scene has a MythicMobs trigger, and MythicMobs is not on this server.");
+            plugin.getLogger().warning(Messages.console("mythicmobs-missing"));
             return;
         }
         try {
@@ -458,7 +458,7 @@ public final class Triggers implements Listener {
             Bukkit.getPluginManager().registerEvent(type, l, EventPriority.MONITOR, exec, plugin, true);
             mythicListener = l;
         } catch (ClassNotFoundException | NoSuchMethodException | ClassCastException e) {
-            plugin.getLogger().warning("This MythicMobs has no spawn event this addon knows (" + e.getMessage() + "); mythic triggers are off.");
+            plugin.getLogger().warning(Messages.console("mythicmobs-unknown", "error", e.getMessage()));
         }
     }
 
@@ -587,7 +587,7 @@ public final class Triggers implements Listener {
             java.nio.file.Files.writeString(part.toPath(), text);
             java.nio.file.Files.move(part.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ex) {
-            plugin.getLogger().warning("Could not write data/" + f.getName() + ": " + ex.getMessage());
+            plugin.getLogger().warning(Messages.console("data-not-written", "file", f.getName(), "error", ex.getMessage()));
         }
     }
 

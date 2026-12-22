@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.edit;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.scene.SceneCheck;
 import ai.resourcepack.addons.cutscenes.scene.Scenes;
@@ -111,11 +112,11 @@ public final class EditSessions {
         try {
             uri = URI.create(url);
         } catch (IllegalArgumentException e) {
-            throw new IOException("edit.url is not a URL");
+            throw new IOException(Messages.line("edit-url-bad"));
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (scheme.equals("https") || (scheme.equals("http") && local(uri.getHost()))) return url;
-        throw new IOException("edit.url must start with https:// (http:// only for localhost)");
+        throw new IOException(Messages.line("edit-url-not-https"));
     }
 
     private static boolean local(String host) {
@@ -141,8 +142,7 @@ public final class EditSessions {
         int[] hard = ai.resourcepack.addons.cutscenes.text.Settings.HARD_MAX;
         for (int i = 0; i < 3; i++) {
             if (scene.area.max[i] - scene.area.min[i] + 1 > hard[i] || scene.area.max[i] < scene.area.min[i]) {
-                plugin.messages().send(sender, "edit-failed", "reason", "the scene's area is larger than "
-                        + hard[0] + " x " + hard[1] + " x " + hard[2] + "; /cutscene resize it first");
+                plugin.messages().send(sender, "edit-failed", "reason", Messages.line("area-too-large", "x", hard[0], "y", hard[1], "z", hard[2]));
                 return;
             }
         }
@@ -210,7 +210,7 @@ public final class EditSessions {
                 EditWire.Opened opened = GSON.fromJson(send("POST", "/api/rpengine/session", GSON.toJson(request), null),
                         EditWire.Opened.class);
                 String link = opened == null || opened.url == null ? "" : opened.url;
-                if (!link.startsWith("https://") && !link.startsWith("http://")) throw new IOException("Studio answered with no link");
+                if (!link.startsWith("https://") && !link.startsWith("http://")) throw new IOException(Messages.line("no-link"));
                 Live live = new Live(opened.id, opened.pullToken, parse(opened.expiresAt), scene.id, opener, opened.revision);
                 sessions.put(live.id, live);
                 ensurePolling();
@@ -258,7 +258,7 @@ public final class EditSessions {
                     .PUT(body)
                     .build();
             HttpResponse<Void> r = http.send(put, HttpResponse.BodyHandlers.discarding());
-            if (r.statusCode() >= 300) throw new IOException("uploading " + sha.substring(0, 8) + " answered HTTP " + r.statusCode());
+            if (r.statusCode() >= 300) throw new IOException(Messages.line("upload-failed", "file", sha.substring(0, 8), "status", r.statusCode()));
         }
     }
 
@@ -348,7 +348,7 @@ public final class EditSessions {
         if (moved) tell(live, "edit-area-kept", "scene", live.scene);
         for (String c : added) {
             tell(live, "edit-new-command", "command", c);
-            plugin.getLogger().info("Scene " + live.scene + " was edited to run, as the console: " + c);
+            plugin.getLogger().info(Messages.console("edit-new-command-logged", "scene", live.scene, "command", c));
         }
     }
 
@@ -356,7 +356,7 @@ public final class EditSessions {
     private void applyPlay(Live live, JsonElement raw) {
         Player opener = live.opener == null ? null : Bukkit.getPlayer(live.opener);
         if (opener == null) {
-            plugin.getLogger().info("Play on server for " + live.scene + " ignored: whoever opened it is not online.");
+            plugin.getLogger().info(Messages.console("preview-ignored", "scene", live.scene));
             return;
         }
         Scenes.Entry before = plugin.scenes().get(live.scene).orElse(null);
@@ -521,7 +521,7 @@ public final class EditSessions {
             long total = 0;
             while ((n = in.read(buf)) > 0) {
                 total += n;
-                if (total > MAX_ANSWER) throw new IOException("answer too big");
+                if (total > MAX_ANSWER) throw new IOException(Messages.line("answer-too-big"));
                 out.write(buf, 0, n);
             }
             return out.toString(StandardCharsets.UTF_8);

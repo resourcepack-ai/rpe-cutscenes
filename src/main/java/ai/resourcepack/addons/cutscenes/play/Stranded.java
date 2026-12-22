@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.bukkit.Bukkit;
@@ -122,7 +123,7 @@ public final class Stranded {
         try {
             return GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), State.class);
         } catch (IOException | RuntimeException e) {
-            log.warning("Could not read " + file.getFileName() + ": " + e.getMessage());
+            log.warning(Messages.console("file-not-read", "file", file.getFileName(), "error", e.getMessage()));
             return null;
         }
     }
@@ -131,7 +132,7 @@ public final class Stranded {
         try {
             Files.deleteIfExists(file(id));
         } catch (IOException e) {
-            log.warning("Could not delete stranded/" + id + ".json: " + e.getMessage());
+            log.warning(Messages.console("stranded-not-deleted", "scene", id, "error", e.getMessage()));
         }
     }
 

@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.text.Text;
 import ai.resourcepack.addons.cutscenes.util.Looks;
@@ -192,8 +193,7 @@ final class Cast {
         @Override
         boolean spawn(Location at) {
             if (!engine.puppets().available()) {
-                ctx.plugin().getLogger().warning("Actor " + actor.id + " is a player figure, and RP Engine cannot stand puppets"
-                        + " up here (it needs Minecraft 1.21.4+ with emotes.rigs on).");
+                ctx.plugin().getLogger().warning(Messages.console("actor-no-puppets", "actor", actor.id));
                 return false;
             }
             String skin;
@@ -440,7 +440,7 @@ final class Cast {
                 }
             }
             if (!bound && host.getItemStack().getType().isAir()) {
-                ctx.plugin().getLogger().warning("Actor " + actor.id + ": nothing on this server draws " + actor.kind + " '" + ref + "'.");
+                ctx.plugin().getLogger().warning(Messages.console("actor-no-model", "actor", actor.id, "kind", actor.kind, "model", ref));
             }
             return true;
         }
@@ -553,7 +553,7 @@ final class Cast {
             NamespacedKey key = Looks.key(actor.ref == null ? "" : (actor.ref.contains(":") ? actor.ref : "minecraft:" + actor.ref));
             EntityType type = key == null ? null : Registry.ENTITY_TYPE.get(key);
             if (type == null || !type.isSpawnable() || type.getEntityClass() == null || type == EntityType.PLAYER) {
-                ctx.plugin().getLogger().warning("Actor " + actor.id + ": '" + actor.ref + "' is not an entity this server can spawn.");
+                ctx.plugin().getLogger().warning(Messages.console("actor-no-entity", "actor", actor.id, "entity", actor.ref));
                 return false;
             }
             List<Player> audience = ctx.audience(actor);

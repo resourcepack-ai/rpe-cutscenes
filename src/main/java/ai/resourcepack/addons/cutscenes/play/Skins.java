@@ -1,5 +1,6 @@
 package ai.resourcepack.addons.cutscenes.play;
 
+import ai.resourcepack.addons.cutscenes.text.Messages;
 import ai.resourcepack.addons.cutscenes.CutscenesPlugin;
 import ai.resourcepack.addons.cutscenes.edit.CatalogueBuilder;
 import ai.resourcepack.addons.cutscenes.wire.SceneWire;
@@ -67,7 +68,7 @@ public final class Skins {
                     Optional<String> key = puppets().skin(scene.id + ":" + a.id, png, a.skin.slim);
                     key.ifPresent(k -> remember(slot, k));
                 } catch (IllegalArgumentException e) {
-                    plugin.getLogger().warning("Scene " + scene.id + ", actor " + a.id + ": its skin is not base64.");
+                    plugin.getLogger().warning(Messages.console("bad-skin", "scene", scene.id, "actor", a.id));
                 }
             } else if (a.skin.player != null && !a.skin.player.isBlank()) {
                 String name = a.skin.player.trim();
@@ -135,7 +136,7 @@ public final class Skins {
         if (!plugin.runs().runs().isEmpty()) return;
         bakeWanted = false;
         stopTimer();
-        plugin.getLogger().info("Baking new NPC skins into the rigs pack.");
+        plugin.getLogger().info(Messages.console("baking-skins"));
         puppets().bake();
     }
 

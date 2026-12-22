@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'ai.resourcepack.addons'
-version = '0.1.1'
+version = '0.1.2'
 
 java {
     toolchain {
@@ -119,9 +119,10 @@ dependencies {
 
     // The small library every ResourcePack AI plugin shades in (scheduling that
     // works on Folia, the startup banner, the update check), relocated below.
-    implementation 'ai.resourcepack:common:0.8.1'
+    implementation 'ai.resourcepack:common:0.10.0'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testRuntimeOnly 'org.yaml:snakeyaml:2.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // The scene files and the sampling cases are read with the server's Gson;
     // the tests need their own.
