@@ -341,7 +341,7 @@ public final class CutsceneCommand implements TabExecutor {
                         }
                         double r;
                         try {
-                            r = Double.parseDouble(part.substring("radius:".length()));
+                            r = finite(part.substring("radius:".length()));
                         } catch (NumberFormatException ex) {
                             plugin.messages().send(sender, "bad-radius", "value", part);
                             return;
@@ -388,10 +388,10 @@ public final class CutsceneCommand implements TabExecutor {
         String[] parts = spec.split(",");
         if (parts.length >= 3) {
             try {
-                double x = Double.parseDouble(parts[0]);
-                double y = Double.parseDouble(parts[1]);
-                double z = Double.parseDouble(parts[2]);
-                float yaw = parts.length >= 4 ? Float.parseFloat(parts[3]) : 0f;
+                double x = finite(parts[0]);
+                double y = finite(parts[1]);
+                double z = finite(parts[2]);
+                float yaw = parts.length >= 4 ? (float) finite(parts[3]) : 0f;
                 World w = sender instanceof Player p ? p.getWorld() : Bukkit.getWorld(scene.area.world);
                 if (w == null) {
                     plugin.messages().send(sender, "no-world", "world", scene.area.world);
@@ -500,8 +500,8 @@ public final class CutsceneCommand implements TabExecutor {
         for (int i = 3; i < args.length; i++) {
             String a = args[i].toLowerCase(Locale.ROOT);
             try {
-                if (a.startsWith("from:")) from = Double.parseDouble(a.substring(5));
-                else if (a.startsWith("for:")) length = Double.parseDouble(a.substring(4));
+                if (a.startsWith("from:")) from = finite(a.substring(5));
+                else if (a.startsWith("for:")) length = finite(a.substring(4));
             } catch (NumberFormatException ex) {
                 plugin.messages().send(p, "record-usage");
                 return;
@@ -668,5 +668,14 @@ public final class CutsceneCommand implements TabExecutor {
         List<String> out = new ArrayList<>();
         for (String o : options) if (o.toLowerCase(Locale.ROOT).startsWith(t)) out.add(o);
         return out;
+    }
+
+    /** A number somebody typed. "NaN" and "Infinity" parse, and are nowhere a thing can be put. */
+    private static double finite(String text) {
+        double value = Double.parseDouble(text.trim());
+        if (!Double.isFinite(value)) {
+            throw new NumberFormatException(text);
+        }
+        return value;
     }
 }
